@@ -13,7 +13,7 @@ import {
   writeCachedPaper,
   writeRawBundle,
 } from './cache.ts';
-import { extractLicense, parsePaper } from './parser.ts';
+import { extractLicense, parsePaper } from '../shared/paperParser.ts';
 
 const inFlight = new Map<string, Promise<Paper>>();
 

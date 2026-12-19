@@ -5,8 +5,10 @@ interface SidePanelProps {
   open: boolean;
   speed: number;
   density: number;
+  hideSpider: boolean;
   onSpeedChange: (val: number) => void;
   onDensityChange: (val: number) => void;
+  onToggleHideSpider: () => void;
   onClearMarks: () => void;
 }
 
@@ -14,8 +16,10 @@ export function SidePanel({
   open,
   speed,
   density,
+  hideSpider,
   onSpeedChange,
   onDensityChange,
+  onToggleHideSpider,
   onClearMarks,
 }: SidePanelProps) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -58,7 +62,7 @@ export function SidePanel({
           <div className="spider-card">
             <canvas ref={previewCanvasRef} className="spider-preview-canvas" />
             <div className="spider-card-text">
-              <strong>Spider.</strong> Long-legged crawler. Marks every word it walks over.
+              <strong>Spidy.</strong> Long-legged crawler. Marks every word it walks over.
             </div>
           </div>
         </div>
@@ -106,9 +110,18 @@ export function SidePanel({
             />
           </div>
 
-          <button type="button" className="panel-clear-btn" onClick={onClearMarks}>
-            Clear marks
-          </button>
+          <div className="panel-btn-group">
+            <button
+              type="button"
+              className={`panel-clear-btn${hideSpider ? ' is-active' : ''}`}
+              onClick={onToggleHideSpider}
+            >
+              {hideSpider ? 'Show spider' : 'Hide spider'}
+            </button>
+            <button type="button" className="panel-clear-btn" onClick={onClearMarks}>
+              Clear marks
+            </button>
+          </div>
         </div>
 
         <div>
@@ -121,6 +134,10 @@ export function SidePanel({
             <li>
               <span>Auto crawl</span>
               <kbd>A</kbd>
+            </li>
+            <li>
+              <span>Hide / show spider</span>
+              <kbd>S</kbd>
             </li>
             <li>
               <span>Clean mode</span>

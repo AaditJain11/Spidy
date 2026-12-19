@@ -547,6 +547,12 @@
   cursor: pointer;
 }
 
+.panel-btn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .panel-clear-btn {
   width: 100%;
   height: 32px;
@@ -562,6 +568,12 @@
 
 .panel-clear-btn:hover {
   border-color: var(--brown);
+  color: var(--brown);
+}
+
+.panel-clear-btn.is-active {
+  border-color: var(--brown);
+  background: var(--brown-tint);
   color: var(--brown);
 }
 

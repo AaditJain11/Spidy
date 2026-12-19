@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "Spidy",
+  "version": "1.0.0",
+  "description": "Open arXiv papers in clean LaTeX typography while a procedural spider crawls and marks key concepts.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Open in Spidy",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "omnibox": {
+    "keyword": "spidy"
+  },
+  "permissions": ["activeTab"],
+  "host_permissions": [
+    "https://arxiv.org/*",
+    "https://export.arxiv.org/*",
+    "https://ar5iv.labs.arxiv.org/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://arxiv.org/abs/*",
+        "https://arxiv.org/pdf/*",
+        "https://arxiv.org/html/*"
+      ],
+      "js": ["arxiv-button.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

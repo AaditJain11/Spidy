@@ -1,7 +1,7 @@
-import * as cheerio from 'cheerio';
 import type { ApiErrorCode } from '../shared/types.ts';
+import { parseAtomXml as parseAtomXmlShared, type AtomMetadata } from '../shared/paperParser.ts';
 
-const USER_AGENT = 'PaperCrawler/1.0 (local reading tool)';
+const USER_AGENT = 'Spidy/1.0 (local reading tool)';
 const FETCH_TIMEOUT_MS = 20_000;
 const API_MIN_GAP_MS = 3_000;
 
@@ -16,7 +16,6 @@ export class PaperFetchError extends Error {
   }
 }
 
-// Serialize arXiv Atom API calls with at least 3 seconds between requests.
 let apiQueue: Promise<void> = Promise.resolve();
 let lastApiEndTime = 0;
 
@@ -52,53 +51,12 @@ async function fetchWithTimeout(
   return { status: res.status, url: res.url, text };
 }
 
-export interface AtomMetadata {
-  title: string;
-  authors: string[];
-  published: string | null;
-  absUrl: string;
-  abstract: string;
-}
-
 export function parseAtomXml(xml: string, fallbackId: string): AtomMetadata {
-  const $ = cheerio.load(xml, { xml: true });
-  const entries = $('feed > entry');
-  if (entries.length === 0) {
+  const parsed = parseAtomXmlShared(xml, fallbackId);
+  if (!parsed) {
     throw new PaperFetchError('not_found', 404, `Paper arXiv:${fallbackId} was not found.`);
   }
-
-  const entry = entries.first();
-  const entryId = entry.children('id').text().trim();
-  const rawTitle = entry.children('title').text().replace(/\s+/g, ' ').trim();
-  if (entryId.includes('/api/errors#') || rawTitle === 'Error') {
-    throw new PaperFetchError('not_found', 404, `Paper arXiv:${fallbackId} was not found.`);
-  }
-
-  const authors = entry
-    .children('author')
-    .map((_, el) => $(el).children('name').text().replace(/\s+/g, ' ').trim())
-    .get()
-    .filter(Boolean);
-
-  const publishedRaw = entry.children('published').text().trim();
-  const published = publishedRaw ? publishedRaw.slice(0, 10) : null;
-
-  const absUrl =
-    entry
-      .children('link[rel="alternate"]')
-      .attr('href')
-      ?.trim() ||
-    (entryId.startsWith('http') ? entryId.replace(/^http:\/\//, 'https://') : `https://arxiv.org/abs/${fallbackId}`);
-
-  const abstract = entry.children('summary').text().replace(/\s+/g, ' ').trim();
-
-  return {
-    title: rawTitle || `arXiv:${fallbackId}`,
-    authors,
-    published,
-    absUrl: absUrl.replace(/^http:\/\//, 'https://'),
-    abstract,
-  };
+  return parsed;
 }
 
 export async function fetchAtomMetadata(id: string): Promise<{ xml: string; meta: AtomMetadata }> {

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-ext/
 cache/
 Spider Buddy Prompt.md
 .DS_Store

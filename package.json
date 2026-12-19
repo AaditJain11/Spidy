@@ -1,11 +1,12 @@
 {
-  "name": "paper-crawler",
+  "name": "spidy",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n api,web -c cyan,magenta \"tsx watch server/index.ts\" \"vite\"",
     "build": "tsc --noEmit && vite build",
+    "build:ext": "tsc --noEmit && tsx scripts/build-ext.ts",
     "typecheck": "tsc --noEmit",
     "print-paper": "tsx scripts/print-paper.ts"
   },

@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Paper, PaperSource } from '../shared/types.ts';
+import { CURRENT_PARSER_VERSION } from '../shared/paperParser.ts';
 
-export const CURRENT_PARSER_VERSION = 2;
+export { CURRENT_PARSER_VERSION };
 
 const CACHE_DIR = path.resolve(process.cwd(), 'cache');
 const RAW_DIR = path.join(CACHE_DIR, 'raw');

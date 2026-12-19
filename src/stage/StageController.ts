@@ -33,6 +33,7 @@ export class StageController {
   private speed: number;
   private density: number;
   private paused = false;
+  private hideSpider = false;
   private timescale = 1;
 
   // Cached layout metrics (updated ONLY on resize / fonts / panel toggle)
@@ -145,6 +146,10 @@ export class StageController {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
+  }
+
+  setHideSpider(hidden: boolean): void {
+    this.hideSpider = hidden;
   }
 
   notifyLayoutChange(): void {
@@ -367,10 +372,12 @@ export class StageController {
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, this.vpWidth, this.vpHeight);
-      const drawOffsetX = -this.sheetOffsetX;
-      const drawOffsetY = this.scrollTop - this.sheetOffsetY;
-      const silkTopYPage = this.scrollTop - this.sheetOffsetY;
-      this.spider.draw(ctx, drawOffsetX, drawOffsetY, silkTopYPage);
+      if (!this.hideSpider) {
+        const drawOffsetX = -this.sheetOffsetX;
+        const drawOffsetY = this.scrollTop - this.sheetOffsetY;
+        const silkTopYPage = this.scrollTop - this.sheetOffsetY;
+        this.spider.draw(ctx, drawOffsetX, drawOffsetY, silkTopYPage);
+      }
       ctx.restore();
     }
 

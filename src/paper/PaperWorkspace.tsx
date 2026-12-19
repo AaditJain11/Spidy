@@ -9,9 +9,10 @@ interface PaperWorkspaceProps {
   onGoHome: () => void;
 }
 
-const STORAGE_SPEED = 'paperCrawler.speed';
-const STORAGE_DENSITY = 'paperCrawler.density';
-const STORAGE_PANEL = 'paperCrawler.panelOpen';
+const STORAGE_SPEED = 'spidy.speed';
+const STORAGE_DENSITY = 'spidy.density';
+const STORAGE_PANEL = 'spidy.panelOpen';
+const STORAGE_HIDE_SPIDER = 'spidy.hideSpider';
 
 function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
   try {
@@ -25,20 +26,21 @@ function readStoredNumber(key: string, fallback: number, min: number, max: numbe
   }
 }
 
-function readStoredPanelOpen(): boolean {
+function readStoredBool(key: string, fallback: boolean): boolean {
   try {
-    const raw = localStorage.getItem(STORAGE_PANEL);
-    if (raw === null) return true;
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
     return raw !== '0' && raw !== 'false';
   } catch {
-    return true;
+    return fallback;
   }
 }
 
 export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
   const [speed, setSpeed] = useState(() => readStoredNumber(STORAGE_SPEED, 0.6, 0, 1));
   const [density, setDensity] = useState(() => readStoredNumber(STORAGE_DENSITY, 0.42, 0.1, 0.9));
-  const [panelOpen, setPanelOpen] = useState(() => readStoredPanelOpen());
+  const [panelOpen, setPanelOpen] = useState(() => readStoredBool(STORAGE_PANEL, true));
+  const [hideSpider, setHideSpider] = useState(() => readStoredBool(STORAGE_HIDE_SPIDER, false));
   const [paused, setPaused] = useState(false);
   const [autoCrawl, setAutoCrawl] = useState(false);
   const [cleanMode, setCleanMode] = useState(false);
@@ -70,6 +72,7 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
       initialDensity: density,
       onAutoCrawlStop: () => setAutoCrawl(false),
     });
+    stage.setHideSpider(hideSpider);
     stageRef.current = stage;
 
     return () => {
@@ -90,6 +93,10 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
   useEffect(() => {
     stageRef.current?.setPaused(paused);
   }, [paused]);
+
+  useEffect(() => {
+    stageRef.current?.setHideSpider(hideSpider);
+  }, [hideSpider]);
 
   useEffect(() => {
     stageRef.current?.setAutoCrawl(autoCrawl);
@@ -138,6 +145,18 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
     });
   }, []);
 
+  const toggleHideSpider = useCallback(() => {
+    setHideSpider((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_HIDE_SPIDER, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   const handleClearMarks = useCallback(() => {
     stageRef.current?.clearMarks();
   }, []);
@@ -161,6 +180,9 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
       } else if (e.key === 'a' || e.key === 'A') {
         e.preventDefault();
         setAutoCrawl((a) => !a);
+      } else if (e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        toggleHideSpider();
       } else if (e.key === 'c' || e.key === 'C') {
         e.preventDefault();
         setCleanMode((c) => !c);
@@ -177,13 +199,13 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePanel]);
+  }, [togglePanel, toggleHideSpider]);
 
   return (
     <div className={`workspace-shell${cleanMode ? ' is-clean' : ''}`}>
       <header className="toolbar">
         <button type="button" className="toolbar-home" onClick={onGoHome}>
-          Paper Crawler
+          Spidy
         </button>
         <span className="toolbar-id">arXiv:{paper.id}</span>
 
@@ -199,6 +221,13 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
           onClick={() => setAutoCrawl((a) => !a)}
         >
           Auto crawl <kbd>A</kbd>
+        </button>
+        <button
+          type="button"
+          className={`toolbar-btn${hideSpider ? ' is-active' : ''}`}
+          onClick={toggleHideSpider}
+        >
+          Hide spider <kbd>S</kbd>
         </button>
         <button
           type="button"
@@ -233,8 +262,10 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
           open={panelOpen}
           speed={speed}
           density={density}
+          hideSpider={hideSpider}
           onSpeedChange={handleSpeedChange}
           onDensityChange={handleDensityChange}
+          onToggleHideSpider={toggleHideSpider}
           onClearMarks={handleClearMarks}
         />
       </div>

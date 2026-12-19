@@ -41,5 +41,5 @@ app.get(/^\/api\/paper\/(.+)$/, async (req, res) => {
 });
 
 app.listen(PORT, '127.0.0.1', () => {
-  console.log(`Paper Crawler API listening on http://127.0.0.1:${PORT}`);
+  console.log(`Spidy API listening on http://127.0.0.1:${PORT}`);
 });

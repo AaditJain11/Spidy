@@ -28,7 +28,7 @@ export function StartPage({ onOpenPaper }: StartPageProps) {
   return (
     <main className="start-screen">
       <div className="start-card">
-        <h1 className="start-title">Paper Crawler</h1>
+        <h1 className="start-title">Spidy</h1>
         <p className="start-tagline">Let a spider crawl over a paper.</p>
 
         <form className="start-form" onSubmit={handleSubmit} noValidate>

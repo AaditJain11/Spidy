@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { parseArxivId } from '../shared/arxiv.ts';
 import type { ApiErrorCode, ApiErrorResponse, Paper } from '../shared/types.ts';
+import { ExtensionFetchError, fetchPaperExtension } from './ext/extensionPaperLoader.ts';
 import { StartPage } from './StartPage.tsx';
 import { PaperWorkspace } from './paper/PaperWorkspace.tsx';
+
+function isChromeExtension(): boolean {
+  return typeof chrome !== 'undefined' && Boolean(chrome.runtime?.id);
+}
 
 type LoadState =
   | { kind: 'loading' }
@@ -72,6 +77,32 @@ export function App() {
     const controller = new AbortController();
     setState({ kind: 'loading' });
 
+    if (isChromeExtension()) {
+      fetchPaperExtension(parsed.full, controller.signal)
+        .then((paper) => {
+          setState({ kind: 'ready', paper });
+        })
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          if (err instanceof ExtensionFetchError) {
+            setState({
+              kind: 'error',
+              title: errorTitleFor(err.code),
+              message: err.message,
+              canRetry: err.code === 'arxiv_down' || err.code === 'internal',
+            });
+          } else {
+            setState({
+              kind: 'error',
+              title: 'Could not load paper',
+              message: err instanceof Error ? err.message : 'Unexpected error.',
+              canRetry: true,
+            });
+          }
+        });
+      return () => controller.abort();
+    }
+
     fetch(`/api/paper/${encodeURIComponent(parsed.full)}`, { signal: controller.signal })
       .then(async (res) => {
         if (res.ok) {
@@ -98,7 +129,7 @@ export function App() {
             setState({
               kind: 'error',
               title: 'API server is not running',
-              message: 'Could not reach the local Paper Crawler server.',
+              message: 'Could not reach the local Spidy server.',
               canRetry: true,
               isServerDown: true,
             });
@@ -117,7 +148,7 @@ export function App() {
         setState({
           kind: 'error',
           title: 'API server is not running',
-          message: 'Could not reach the local Paper Crawler server.',
+          message: 'Could not reach the local Spidy server.',
           canRetry: true,
           isServerDown: true,
         });
@@ -135,7 +166,7 @@ export function App() {
       <div>
         <header className="toolbar">
           <button type="button" className="toolbar-home" onClick={navigateHome}>
-            Paper Crawler
+            Spidy
           </button>
           <span className="toolbar-id">arXiv:{paperParam}</span>
         </header>
@@ -164,7 +195,7 @@ export function App() {
       <div>
         <header className="toolbar">
           <button type="button" className="toolbar-home" onClick={navigateHome}>
-            Paper Crawler
+            Spidy
           </button>
           <span className="toolbar-id">arXiv:{paperParam}</span>
         </header>
