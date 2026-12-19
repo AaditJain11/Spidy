@@ -1,0 +1,392 @@
+import { MarksEngine } from '../marks/MarksEngine.ts';
+import { Spider, type Vec2 } from '../spider/Spider.ts';
+import { AutoCrawler } from './AutoCrawler.ts';
+
+export interface StageOptions {
+  viewportEl: HTMLElement;
+  sheetEl: HTMLElement;
+  articleEl: HTMLElement;
+  canvasEl: HTMLCanvasElement;
+  fpsEl: HTMLElement | null;
+  paperId: string;
+  paperTitle: string;
+  initialSpeed: number;
+  initialDensity: number;
+  onAutoCrawlStop?: () => void;
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+export class StageController {
+  private viewportEl: HTMLElement;
+  private sheetEl: HTMLElement;
+  private articleEl: HTMLElement;
+  private canvasEl: HTMLCanvasElement;
+  private fpsEl: HTMLElement | null;
+  private onAutoCrawlStop?: () => void;
+
+  private spider: Spider;
+  private marks: MarksEngine;
+  private crawler: AutoCrawler;
+  private speed: number;
+  private density: number;
+  private paused = false;
+  private timescale = 1;
+
+  // Cached layout metrics (updated ONLY on resize / fonts / panel toggle)
+  private vpLeft = 0;
+  private vpTop = 0;
+  private vpWidth = 800;
+  private vpHeight = 600;
+  private sheetWidth = 720;
+  private sheetOffsetX = 0;
+  private sheetOffsetY = 40;
+  private lineHeight = 29;
+  private scrollTop = 0;
+  private scrollFloat = 0;
+  private maxScrollTop = 0;
+
+  // Scrolling state
+  private wheelYieldUntil = 0;
+  private cameraScrollVel = 0;
+
+  // Pointer state
+  private hasMousePos = false;
+  private mouseClientX = 0;
+  private mouseClientY = 0;
+  private mouseOverPaper = false;
+  private autoAnchorX = 0;
+  private autoAnchorY = 0;
+
+  // Loop
+  private rafId = 0;
+  private lastTime = 0;
+  private destroyed = false;
+  private resizeObs: ResizeObserver;
+
+  // FPS HUD tracking
+  private fpsFrames = 0;
+  private fpsAccum = 0;
+
+  constructor(opts: StageOptions) {
+    this.viewportEl = opts.viewportEl;
+    this.sheetEl = opts.sheetEl;
+    this.articleEl = opts.articleEl;
+    this.canvasEl = opts.canvasEl;
+    this.fpsEl = opts.fpsEl;
+    this.onAutoCrawlStop = opts.onAutoCrawlStop;
+    this.speed = opts.initialSpeed;
+    this.density = opts.initialDensity;
+
+    const params = new URLSearchParams(window.location.search);
+    const ts = parseFloat(params.get('timescale') ?? '');
+    if (Number.isFinite(ts) && ts > 0 && ts <= 2) {
+      this.timescale = ts;
+    }
+
+    this.measureLayout();
+    this.scrollTop = this.viewportEl.scrollTop;
+    this.scrollFloat = this.scrollTop;
+
+    const spawnX = this.sheetWidth * 0.5;
+    const spawnY = Math.max(40, this.vpHeight * 0.38 - this.sheetOffsetY);
+    this.spider = new Spider(spawnX, spawnY, this.lineHeight);
+    this.crawler = new AutoCrawler(this.sheetEl, this.articleEl, this.lineHeight);
+    this.marks = new MarksEngine(
+      opts.paperId,
+      opts.paperTitle,
+      this.sheetEl,
+      this.articleEl,
+      (_paraId, deltaY) => {
+        this.crawler.onReflow(deltaY);
+      },
+    );
+
+    this.resizeObs = new ResizeObserver(() => {
+      this.measureLayout();
+      this.marks.measureAll();
+      this.crawler.onLayoutChanged(this.lineHeight);
+    });
+    this.resizeObs.observe(this.viewportEl);
+    this.resizeObs.observe(this.sheetEl);
+
+    if (document.fonts && document.fonts.ready) {
+      void document.fonts.ready.then(() => {
+        if (!this.destroyed) {
+          this.measureLayout();
+          this.marks.measureAll();
+          this.crawler.onLayoutChanged(this.lineHeight);
+        }
+      });
+    }
+
+    this.viewportEl.addEventListener('scroll', this.onScroll, { passive: true });
+    this.viewportEl.addEventListener('wheel', this.onWheel, { passive: true });
+    this.viewportEl.addEventListener('mousemove', this.onMouseMove);
+    this.viewportEl.addEventListener('mouseleave', this.onMouseLeave);
+
+    this.lastTime = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  setFpsElement(el: HTMLElement | null): void {
+    this.fpsEl = el;
+  }
+
+  setSpeed(speed: number): void {
+    this.speed = speed;
+  }
+
+  setDensity(density: number): void {
+    this.density = density;
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+  }
+
+  notifyLayoutChange(): void {
+    this.measureLayout();
+    this.marks.measureAll();
+    this.crawler.onLayoutChanged(this.lineHeight);
+  }
+
+  clearMarks(): void {
+    this.marks.clear(this.spider.x, this.spider.y);
+  }
+
+  setAutoCrawl(enabled: boolean): void {
+    if (enabled) {
+      if (!this.crawler.isActive()) {
+        this.autoAnchorX = this.mouseClientX;
+        this.autoAnchorY = this.mouseClientY;
+        this.cameraScrollVel = 0;
+        this.crawler.start(this.spider.x, this.spider.y, this.spider.angle, this.lineHeight);
+      }
+    } else if (this.crawler.isActive()) {
+      this.crawler.stop();
+      this.cameraScrollVel = 0;
+    }
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    cancelAnimationFrame(this.rafId);
+    this.resizeObs.disconnect();
+    this.marks.destroy();
+    this.viewportEl.removeEventListener('scroll', this.onScroll);
+    this.viewportEl.removeEventListener('wheel', this.onWheel);
+    this.viewportEl.removeEventListener('mousemove', this.onMouseMove);
+    this.viewportEl.removeEventListener('mouseleave', this.onMouseLeave);
+  }
+
+  private measureLayout(): void {
+    const vpRect = this.viewportEl.getBoundingClientRect();
+    const sheetRect = this.sheetEl.getBoundingClientRect();
+    const scrollTopNow = this.viewportEl.scrollTop;
+
+    this.vpLeft = vpRect.left;
+    this.vpTop = vpRect.top;
+    this.vpWidth = vpRect.width;
+    this.vpHeight = vpRect.height;
+    this.sheetWidth = sheetRect.width;
+    this.sheetOffsetX = sheetRect.left - vpRect.left;
+    this.sheetOffsetY = sheetRect.top - vpRect.top + scrollTopNow;
+    this.scrollTop = scrollTopNow;
+    this.scrollFloat = scrollTopNow;
+    this.maxScrollTop = Math.max(0, this.viewportEl.scrollHeight - vpRect.height);
+
+    const cs = window.getComputedStyle(this.articleEl);
+    const lh = parseFloat(cs.lineHeight);
+    if (Number.isFinite(lh) && lh > 8) {
+      this.lineHeight = lh;
+      if (this.spider) {
+        this.spider.setLineHeight(lh);
+      }
+    }
+
+    const dpr = window.devicePixelRatio || 1;
+    this.canvasEl.style.left = `${this.vpLeft}px`;
+    this.canvasEl.style.top = `${this.vpTop}px`;
+    this.canvasEl.style.width = `${this.vpWidth}px`;
+    this.canvasEl.style.height = `${this.vpHeight}px`;
+
+    const targetW = Math.round(this.vpWidth * dpr);
+    const targetH = Math.round(this.vpHeight * dpr);
+    if (this.canvasEl.width !== targetW || this.canvasEl.height !== targetH) {
+      this.canvasEl.width = targetW;
+      this.canvasEl.height = targetH;
+    }
+  }
+
+  private onScroll = (): void => {
+    const st = this.viewportEl.scrollTop;
+    this.scrollTop = st;
+    if (Math.abs(this.scrollFloat - st) > 1.5) {
+      this.scrollFloat = st;
+    }
+  };
+
+  private onWheel = (): void => {
+    this.wheelYieldUntil = performance.now() + 450;
+  };
+
+  private onMouseMove = (e: MouseEvent): void => {
+    const hadPos = this.hasMousePos;
+    const prevX = this.mouseClientX;
+    const prevY = this.mouseClientY;
+    this.mouseClientX = e.clientX;
+    this.mouseClientY = e.clientY;
+    this.hasMousePos = true;
+    this.mouseOverPaper = true;
+
+    if (this.crawler.isActive()) {
+      if (!hadPos) {
+        this.autoAnchorX = e.clientX;
+        this.autoAnchorY = e.clientY;
+        return;
+      }
+      const movedFromAnchor = Math.hypot(
+        e.clientX - this.autoAnchorX,
+        e.clientY - this.autoAnchorY,
+      );
+      const movedSinceLast = Math.hypot(e.clientX - prevX, e.clientY - prevY);
+      if (movedFromAnchor > 2 && movedSinceLast > 2) {
+        this.crawler.stop();
+        this.cameraScrollVel = 0;
+        this.onAutoCrawlStop?.();
+      } else {
+        this.autoAnchorX = e.clientX;
+        this.autoAnchorY = e.clientY;
+      }
+    }
+  };
+
+  private onMouseLeave = (): void => {
+    this.mouseOverPaper = false;
+  };
+
+  private getMouseTarget(): Vec2 | null {
+    if (!this.hasMousePos || !this.mouseOverPaper) return null;
+    const vx = clamp(this.mouseClientX - this.vpLeft, 6, Math.max(6, this.vpWidth - 6));
+    const vy = clamp(this.mouseClientY - this.vpTop, 6, Math.max(6, this.vpHeight - 6));
+    return {
+      x: vx - this.sheetOffsetX,
+      y: vy + this.scrollTop - this.sheetOffsetY,
+    };
+  }
+
+  private applyScrollStep(velPxPerSec: number, dt: number): void {
+    if (Math.abs(velPxPerSec) < 0.5) return;
+    this.scrollFloat = clamp(this.scrollFloat + velPxPerSec * dt, 0, this.maxScrollTop);
+    const dpr = window.devicePixelRatio || 1;
+    const snapped = Math.round(this.scrollFloat * dpr) / dpr;
+    if (Math.abs(snapped - this.scrollTop) >= 0.5 / dpr) {
+      this.scrollTop = snapped;
+      this.viewportEl.scrollTop = snapped;
+    }
+  }
+
+  private updateScrolling(now: number, dt: number): void {
+    if (now < this.wheelYieldUntil || this.paused) {
+      this.cameraScrollVel *= Math.exp(-dt / 0.15);
+      return;
+    }
+
+    const spiderVpY = this.spider.y + this.sheetOffsetY - this.scrollTop;
+
+    if (this.crawler.isActive()) {
+      const deadLow = 0.35 * this.vpHeight;
+      const deadHigh = 0.55 * this.vpHeight;
+      let err = 0;
+      if (spiderVpY < deadLow) {
+        err = spiderVpY - deadLow;
+      } else if (spiderVpY > deadHigh) {
+        err = spiderVpY - deadHigh;
+      }
+      const desiredVel = clamp(err * 3.5, -420, 420);
+      this.cameraScrollVel += (desiredVel - this.cameraScrollVel) * (1 - Math.exp(-dt / 0.25));
+      this.cameraScrollVel = clamp(this.cameraScrollVel, -420, 420);
+      this.applyScrollStep(this.cameraScrollVel, dt);
+      return;
+    }
+
+    // Edge scrolling when following mouse
+    if (!this.mouseOverPaper) return;
+    const topZone = 0.15 * this.vpHeight;
+    const bottomZone = 0.85 * this.vpHeight;
+
+    if (spiderVpY < topZone && this.spider.vy < -5) {
+      const depth = clamp((topZone - spiderVpY) / topZone, 0, 1);
+      const scrollVel = -600 * Math.pow(depth, 1.5);
+      this.applyScrollStep(scrollVel, dt);
+    } else if (spiderVpY > bottomZone && this.spider.vy > 5) {
+      const depth = clamp((spiderVpY - bottomZone) / topZone, 0, 1);
+      const scrollVel = 600 * Math.pow(depth, 1.5);
+      this.applyScrollStep(scrollVel, dt);
+    }
+  }
+
+  private loop = (now: number): void => {
+    if (this.destroyed) return;
+    const rawDt = Math.min(0.05, Math.max(0.0001, (now - this.lastTime) / 1000));
+    this.lastTime = now;
+    const dt = rawDt * this.timescale;
+
+    // 1. Input -> target
+    let target: Vec2 | null = null;
+    if (!this.paused) {
+      if (this.crawler.isActive()) {
+        target = this.crawler.update(dt, this.speed);
+      } else {
+        target = this.getMouseTarget();
+      }
+    }
+
+    // 2. Spider update
+    this.spider.update(dt, target, this.speed);
+
+    // 3. Marks update
+    this.marks.updateAt(
+      this.spider.x,
+      this.spider.y,
+      this.lineHeight,
+      this.spider.maxSpeedSeen,
+      this.density,
+    );
+
+    // 4. Scrolling
+    this.updateScrolling(now, dt);
+
+    // 5. Draw
+    const ctx = this.canvasEl.getContext('2d');
+    if (ctx) {
+      const dpr = window.devicePixelRatio || 1;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, this.vpWidth, this.vpHeight);
+      const drawOffsetX = -this.sheetOffsetX;
+      const drawOffsetY = this.scrollTop - this.sheetOffsetY;
+      const silkTopYPage = this.scrollTop - this.sheetOffsetY;
+      this.spider.draw(ctx, drawOffsetX, drawOffsetY, silkTopYPage);
+      ctx.restore();
+    }
+
+    // FPS HUD
+    if (this.fpsEl) {
+      this.fpsFrames += 1;
+      this.fpsAccum += rawDt;
+      if (this.fpsAccum >= 0.25) {
+        const fps = Math.round(this.fpsFrames / this.fpsAccum);
+        const ms = ((this.fpsAccum / this.fpsFrames) * 1000).toFixed(1);
+        this.fpsEl.textContent = `${fps} fps · ${ms} ms`;
+        this.fpsFrames = 0;
+        this.fpsAccum = 0;
+      }
+    }
+
+    this.rafId = requestAnimationFrame(this.loop);
+  };
+}

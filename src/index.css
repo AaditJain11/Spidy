@@ -1,0 +1,345 @@
+@font-face {
+  font-family: 'Latin Modern Roman';
+  src: url('/fonts/lmroman10-regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Latin Modern Roman';
+  src: url('/fonts/lmroman10-bold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Latin Modern Roman';
+  src: url('/fonts/lmroman10-italic.otf') format('opentype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Latin Modern Roman';
+  src: url('/fonts/lmroman10-bolditalic.otf') format('opentype');
+  font-weight: 700;
+  font-style: italic;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Latin Modern Math';
+  src: url('/fonts/latinmodern-math.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+:root {
+  --bg-oatmeal: #ebe3d3;
+  --ink: #1d1b17;
+  --ink-dim: #6f685c;
+  --brown: #6f4a30;
+  --brown-hover: #5c3c26;
+  --brown-tint: rgba(111, 74, 48, 0.1);
+  --hairline: #e8e3d7;
+  --page-border: #dcd2be;
+  --danger: #c0392b;
+  --mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --serif: 'Latin Modern Roman', Georgia, serif;
+  --math: 'Latin Modern Math', 'Latin Modern Roman', serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg-oatmeal);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Start Page */
+.start-screen {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px 14vh;
+}
+
+.start-card {
+  width: 100%;
+  max-width: 560px;
+}
+
+.start-title {
+  margin: 0 0 8px;
+  font-family: var(--sans);
+  font-size: 44px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.start-tagline {
+  margin: 0 0 28px;
+  font-size: 16px;
+  color: var(--ink-dim);
+}
+
+.start-form {
+  display: flex;
+  gap: 10px;
+}
+
+.start-input {
+  flex: 1;
+  height: 48px;
+  padding: 0 14px;
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid #cfc4ae;
+  border-radius: 4px;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.start-input:focus {
+  border-color: var(--brown);
+}
+
+.start-input.is-error {
+  border-color: var(--danger);
+}
+
+.start-go {
+  height: 48px;
+  padding: 0 24px;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--brown);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.start-go:hover {
+  background: var(--brown-hover);
+}
+
+.start-error {
+  margin: 8px 0 0;
+  min-height: 20px;
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.start-example {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+
+.start-example-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.start-example-link:hover {
+  color: var(--brown);
+}
+
+/* Toolbar */
+.toolbar {
+  height: 44px;
+  background: #fff;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 12px;
+  position: relative;
+  z-index: 20;
+  flex-shrink: 0;
+}
+
+.toolbar-home {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.toolbar-home:hover {
+  color: var(--brown);
+}
+
+.toolbar-id {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+
+/* Skeleton & Error states */
+.status-page-wrap {
+  min-height: calc(100% - 44px);
+  display: flex;
+  justify-content: center;
+  padding: 40px 20px 64px;
+}
+
+.paper-sheet-shell {
+  width: 100%;
+  max-width: 888px;
+  background: #fff;
+  border: 1px solid var(--page-border);
+  border-radius: 2px;
+  padding: 64px 84px;
+}
+
+@media (max-width: 960px) {
+  .paper-sheet-shell {
+    padding: 48px 36px;
+  }
+}
+
+.skeleton-line {
+  height: 14px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #ece8df 25%, #f5f2eb 50%, #ece8df 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+  margin-bottom: 14px;
+}
+
+.skeleton-title {
+  height: 30px;
+  width: 72%;
+  margin: 0 auto 18px;
+}
+
+.skeleton-authors {
+  height: 14px;
+  width: 48%;
+  margin: 0 auto 36px;
+}
+
+.skeleton-chip {
+  height: 24px;
+  width: 140px;
+  margin: 28px 0 18px;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.error-card {
+  max-width: 520px;
+  width: 100%;
+  margin: 48px auto;
+  background: #fff;
+  border: 1px solid var(--page-border);
+  border-radius: 4px;
+  padding: 28px 32px;
+  align-self: flex-start;
+}
+
+.error-title {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.error-message {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-dim);
+}
+
+.error-message code {
+  font-family: var(--mono);
+  background: #f3efe7;
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+.error-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.btn-secondary {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid #cfc4ae;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.btn-secondary:hover {
+  border-color: var(--brown);
+}
+
+.btn-primary {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--brown);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.btn-primary:hover {
+  background: var(--brown-hover);
+}
