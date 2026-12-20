@@ -1,6 +1,6 @@
 # Spidy
 
-An interactive arXiv paper reader built with **React**, **TypeScript**, **HTML5 Canvas**, and **Cheerio**, available both as a **serverless Chrome Extension (Manifest V3)** and a **local web application**.
+An interactive arXiv paper reader (formerly `paper-crawler`) built with **React**, **TypeScript**, **HTML5 Canvas**, and **Cheerio**, available both as a **serverless Chrome Extension (Manifest V3)** and a **local web application**.
 
 Paste an arXiv link (or launch directly from any arXiv tab), and Spidy typesets the paper in Latin Modern Roman and Latin Modern Math while an 8-legged procedural cellar spider crawls across the page—annotating meaningful words, key metrics, and the primary model name in real time at 60 fps.
 
