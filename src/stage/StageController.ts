@@ -150,6 +150,14 @@ export class StageController {
 
   setHideSpider(hidden: boolean): void {
     this.hideSpider = hidden;
+    if (hidden) {
+      this.marks.cancelPending();
+      if (this.crawler.isActive()) {
+        this.crawler.stop();
+        this.cameraScrollVel = 0;
+        this.onAutoCrawlStop?.();
+      }
+    }
   }
 
   notifyLayoutChange(): void {
@@ -340,45 +348,55 @@ export class StageController {
     this.lastTime = now;
     const dt = rawDt * this.timescale;
 
-    // 1. Input -> target
-    let target: Vec2 | null = null;
-    if (!this.paused) {
-      if (this.crawler.isActive()) {
-        target = this.crawler.update(dt, this.speed);
-      } else {
-        target = this.getMouseTarget();
+    // When hidden, Spidy performs no crawling, scrolling, or highlighting
+    if (this.hideSpider) {
+      const ctx = this.canvasEl.getContext('2d');
+      if (ctx) {
+        const dpr = window.devicePixelRatio || 1;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, this.vpWidth, this.vpHeight);
+        ctx.restore();
       }
-    }
+    } else {
+      // 1. Input -> target
+      let target: Vec2 | null = null;
+      if (!this.paused) {
+        if (this.crawler.isActive()) {
+          target = this.crawler.update(dt, this.speed);
+        } else {
+          target = this.getMouseTarget();
+        }
+      }
 
-    // 2. Spider update
-    this.spider.update(dt, target, this.speed);
+      // 2. Spider update
+      this.spider.update(dt, target, this.speed);
 
-    // 3. Marks update
-    this.marks.updateAt(
-      this.spider.x,
-      this.spider.y,
-      this.lineHeight,
-      this.spider.maxSpeedSeen,
-      this.density,
-    );
+      // 3. Marks update
+      this.marks.updateAt(
+        this.spider.x,
+        this.spider.y,
+        this.lineHeight,
+        this.spider.maxSpeedSeen,
+        this.density,
+      );
 
-    // 4. Scrolling
-    this.updateScrolling(now, dt);
+      // 4. Scrolling
+      this.updateScrolling(now, dt);
 
-    // 5. Draw
-    const ctx = this.canvasEl.getContext('2d');
-    if (ctx) {
-      const dpr = window.devicePixelRatio || 1;
-      ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, this.vpWidth, this.vpHeight);
-      if (!this.hideSpider) {
+      // 5. Draw
+      const ctx = this.canvasEl.getContext('2d');
+      if (ctx) {
+        const dpr = window.devicePixelRatio || 1;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, this.vpWidth, this.vpHeight);
         const drawOffsetX = -this.sheetOffsetX;
         const drawOffsetY = this.scrollTop - this.sheetOffsetY;
         const silkTopYPage = this.scrollTop - this.sheetOffsetY;
         this.spider.draw(ctx, drawOffsetX, drawOffsetY, silkTopYPage);
+        ctx.restore();
       }
-      ctx.restore();
     }
 
     // FPS HUD

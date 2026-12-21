@@ -1,4 +1,5 @@
 import { arxivCacheKey, parseArxivId } from '../../shared/arxiv.ts';
+import { parseGeneralHtml } from '../../shared/generalParser.ts';
 import {
   CURRENT_PARSER_VERSION,
   extractLicense,
@@ -97,7 +98,7 @@ async function writeCached(key: string, paper: Paper): Promise<void> {
 async function fetchWithTimeout(
   url: string,
   externalSignal?: AbortSignal,
-): Promise<{ status: number; url: string; text: string }> {
+): Promise<{ status: number; url: string; contentType: string; text: string }> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   const onExternalAbort = () => controller.abort();
@@ -108,8 +109,9 @@ async function fetchWithTimeout(
       redirect: 'follow',
       signal: controller.signal,
     });
+    const contentType = res.headers.get('content-type') ?? '';
     const text = await res.text();
-    return { status: res.status, url: res.url, text };
+    return { status: res.status, url: res.url, contentType, text };
   } finally {
     window.clearTimeout(timeout);
     externalSignal?.removeEventListener('abort', onExternalAbort);
@@ -215,6 +217,73 @@ export async function fetchPaperExtension(
       source,
     });
 
+    await writeCached(key, paper);
+    return paper;
+  })().finally(() => {
+    inFlight.delete(key);
+  });
+
+  inFlight.set(key, job);
+  return job;
+}
+
+export async function fetchGeneralPaperExtension(
+  rawUrl: string,
+  signal?: AbortSignal,
+): Promise<Paper> {
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(rawUrl);
+  } catch {
+    throw new ExtensionFetchError('bad_id', `Invalid URL: "${rawUrl}".`);
+  }
+
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    throw new ExtensionFetchError('bad_id', 'Only http and https URLs are supported.');
+  }
+
+  const normalizedUrl = parsedUrl.toString();
+  const key = `web:${normalizedUrl}`;
+  const cached = await readCached(key);
+  if (cached) return cached;
+
+  const existing = inFlight.get(key);
+  if (existing) return existing;
+
+  const job = (async (): Promise<Paper> => {
+    let res: { status: number; url: string; contentType: string; text: string };
+    try {
+      res = await fetchWithTimeout(normalizedUrl, signal);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) {
+        throw err;
+      }
+      throw new ExtensionFetchError(
+        'arxiv_down',
+        `Could not load ${normalizedUrl} (${err instanceof Error ? err.message : 'network error'}).`,
+      );
+    }
+
+    if (res.status === 404) {
+      throw new ExtensionFetchError('not_found', `Page not found (HTTP 404): ${normalizedUrl}`);
+    }
+    if (res.status < 200 || res.status >= 300) {
+      throw new ExtensionFetchError('arxiv_down', `Upstream returned HTTP ${res.status}.`);
+    }
+    if (/application\/pdf/i.test(res.contentType)) {
+      throw new ExtensionFetchError(
+        'bad_id',
+        'Direct PDF files outside arXiv are not supported yet—open an HTML paper or article page instead.',
+      );
+    }
+    if (res.contentType && !/html|xml|text/i.test(res.contentType)) {
+      throw new ExtensionFetchError(
+        'bad_id',
+        `Unsupported content type (${res.contentType})—Spidy reads HTML papers and articles.`,
+      );
+    }
+
+    const paper = parseGeneralHtml(res.text, res.url || normalizedUrl);
     await writeCached(key, paper);
     return paper;
   })().finally(() => {

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { parseArxivId } from '../shared/arxiv.ts';
+import { parsePaperInput } from '../shared/arxiv.ts';
 
 interface StartPageProps {
   onOpenPaper: (id: string) => void;
@@ -13,16 +13,16 @@ export function StartPage({ onOpenPaper }: StartPageProps) {
     e.preventDefault();
     const trimmed = value.trim();
     if (!trimmed) {
-      setError('Paste an arXiv link or ID first');
+      setError('Paste a link or arXiv ID first');
       return;
     }
-    const parsed = parseArxivId(trimmed);
+    const parsed = parsePaperInput(trimmed);
     if (!parsed) {
-      setError('Only arXiv links for now');
+      setError('Paste a valid arXiv ID or http(s) URL');
       return;
     }
     setError(null);
-    onOpenPaper(parsed.full);
+    onOpenPaper(parsed.kind === 'arxiv' ? parsed.parsed.full : parsed.url);
   };
 
   return (
@@ -35,14 +35,14 @@ export function StartPage({ onOpenPaper }: StartPageProps) {
           <input
             type="text"
             className={`start-input${error ? ' is-error' : ''}`}
-            placeholder="Paste an arXiv link"
+            placeholder="Paste an arXiv link or paper URL"
             value={value}
             onChange={(e) => {
               setValue(e.target.value);
               if (error) setError(null);
             }}
             autoFocus
-            aria-label="arXiv link or ID"
+            aria-label="arXiv link or paper URL"
           />
           <button type="submit" className="start-go">
             Go

@@ -201,7 +201,15 @@ function renderBlock(block: Block, key: string, counter: WordCounter): React.Rea
   );
 }
 
-function sourceLabel(source: PaperSource): string {
+function sourceHostname(absUrl: string): string {
+  try {
+    return new URL(absUrl).hostname.replace(/^www\./, '');
+  } catch {
+    return 'web';
+  }
+}
+
+function sourceLabel(source: PaperSource, absUrl: string): string {
   switch (source) {
     case 'arxiv-html':
       return 'text from arXiv HTML';
@@ -209,6 +217,8 @@ function sourceLabel(source: PaperSource): string {
       return 'text from ar5iv';
     case 'abstract-only':
       return 'text from arXiv abstract';
+    case 'web':
+      return `text from ${sourceHostname(absUrl)}`;
   }
 }
 
@@ -235,7 +245,9 @@ export const PaperView = memo(function PaperView({
             </p>
           ) : null}
           <div className="paper-meta-line">
-            <span>arXiv:{paper.id}</span>
+            <span>
+              {paper.source === 'web' ? sourceHostname(paper.absUrl) : `arXiv:${paper.id}`}
+            </span>
             {paper.published ? (
               <>
                 <span>·</span>
@@ -277,7 +289,7 @@ export const PaperView = memo(function PaperView({
             {paper.absUrl}
           </a>
           <span>·</span>
-          <span>{sourceLabel(paper.source)}</span>
+          <span>{sourceLabel(paper.source, paper.absUrl)}</span>
           {paper.license ? (
             <>
               <span>·</span>

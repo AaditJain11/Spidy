@@ -148,10 +148,28 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
   const toggleHideSpider = useCallback(() => {
     setHideSpider((prev) => {
       const next = !prev;
+      if (next) {
+        setAutoCrawl(false);
+      }
       try {
         localStorage.setItem(STORAGE_HIDE_SPIDER, next ? '1' : '0');
       } catch {
         // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleAutoCrawl = useCallback(() => {
+    setAutoCrawl((prev) => {
+      const next = !prev;
+      if (next) {
+        setHideSpider(false);
+        try {
+          localStorage.setItem(STORAGE_HIDE_SPIDER, '0');
+        } catch {
+          // ignore
+        }
       }
       return next;
     });
@@ -179,7 +197,7 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
         setPaused((p) => !p);
       } else if (e.key === 'a' || e.key === 'A') {
         e.preventDefault();
-        setAutoCrawl((a) => !a);
+        toggleAutoCrawl();
       } else if (e.key === 's' || e.key === 'S') {
         e.preventDefault();
         toggleHideSpider();
@@ -199,7 +217,7 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePanel, toggleHideSpider]);
+  }, [togglePanel, toggleHideSpider, toggleAutoCrawl]);
 
   return (
     <div className={`workspace-shell${cleanMode ? ' is-clean' : ''}`}>
@@ -207,7 +225,17 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
         <button type="button" className="toolbar-home" onClick={onGoHome}>
           Spidy
         </button>
-        <span className="toolbar-id">arXiv:{paper.id}</span>
+        <span className="toolbar-id">
+          {paper.source === 'web'
+            ? (() => {
+                try {
+                  return new URL(paper.absUrl).hostname.replace(/^www\./, '');
+                } catch {
+                  return 'web';
+                }
+              })()
+            : `arXiv:${paper.id}`}
+        </span>
 
         <div className="toolbar-spacer" />
 
@@ -218,7 +246,7 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
         <button
           type="button"
           className={`toolbar-btn${autoCrawl ? ' is-active' : ''}`}
-          onClick={() => setAutoCrawl((a) => !a)}
+          onClick={toggleAutoCrawl}
         >
           Auto crawl <kbd>A</kbd>
         </button>

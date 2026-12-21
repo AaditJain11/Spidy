@@ -392,6 +392,25 @@ export class MarksEngine {
     }
   }
 
+  cancelPending(): void {
+    for (const id of this.activeTimeouts) {
+      window.clearTimeout(id);
+    }
+    this.activeTimeouts.clear();
+
+    for (const el of this.activePopEls) {
+      el.remove();
+    }
+    this.activePopEls.clear();
+
+    for (const word of this.words) {
+      if (word.markedClass && !word.el.classList.contains(word.markedClass)) {
+        word.markedClass = null;
+        word.decided = false;
+      }
+    }
+  }
+
   clear(spiderX: number, spiderY: number): void {
     for (const id of this.activeTimeouts) {
       window.clearTimeout(id);

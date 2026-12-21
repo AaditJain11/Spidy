@@ -178,7 +178,7 @@ function sanitizeMathNode(node: AnyNode): string {
   return `<${tag}${attrStr}>${inner}</${tag}>`;
 }
 
-function extractMathFromEl(
+export function extractMathFromEl(
   $: cheerio.CheerioAPI,
   el: Element,
 ): { mathml: string; tex: string; innerHtml: string } {

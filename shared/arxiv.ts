@@ -62,3 +62,38 @@ export function arxivCacheKey(id: ParsedArxivId | string): string {
   const full = typeof id === 'string' ? id : id.full;
   return full.replace(/\//g, '_');
 }
+
+export type PaperInput =
+  | { kind: 'arxiv'; parsed: ParsedArxivId }
+  | { kind: 'url'; url: string };
+
+export function parsePaperInput(input: string): PaperInput | null {
+  const raw = input.trim();
+  if (!raw) return null;
+
+  const arxiv = parseArxivId(raw);
+  if (arxiv) {
+    return { kind: 'arxiv', parsed: arxiv };
+  }
+
+  let candidate = raw;
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(candidate)) {
+    // Allow bare domain paths like "distill.pub/2020/..."
+    if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:[/:?#]|$)/.test(candidate)) {
+      candidate = `https://${candidate}`;
+    } else {
+      return null;
+    }
+  }
+
+  try {
+    const u = new URL(candidate);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    if (!u.hostname || (!u.hostname.includes('.') && u.hostname !== 'localhost')) {
+      return null;
+    }
+    return { kind: 'url', url: u.toString() };
+  } catch {
+    return null;
+  }
+}

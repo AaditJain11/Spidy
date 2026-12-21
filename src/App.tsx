@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { parseArxivId } from '../shared/arxiv.ts';
+import { parsePaperInput } from '../shared/arxiv.ts';
 import type { ApiErrorCode, ApiErrorResponse, Paper } from '../shared/types.ts';
-import { ExtensionFetchError, fetchPaperExtension } from './ext/extensionPaperLoader.ts';
+import {
+  ExtensionFetchError,
+  fetchGeneralPaperExtension,
+  fetchPaperExtension,
+} from './ext/extensionPaperLoader.ts';
 import { StartPage } from './StartPage.tsx';
 import { PaperWorkspace } from './paper/PaperWorkspace.tsx';
 
@@ -23,13 +27,24 @@ function readPaperParam(): string | null {
 function errorTitleFor(code: ApiErrorCode): string {
   switch (code) {
     case 'bad_id':
-      return 'Invalid arXiv ID';
+      return 'Could not open link';
     case 'not_found':
       return 'Paper not found';
     case 'arxiv_down':
-      return 'arXiv is unreachable';
+      return 'Source is unreachable';
     case 'internal':
       return 'Could not load paper';
+  }
+}
+
+function formatParamBadge(raw: string): string {
+  const parsed = parsePaperInput(raw);
+  if (!parsed) return raw;
+  if (parsed.kind === 'arxiv') return `arXiv:${parsed.parsed.full}`;
+  try {
+    return new URL(parsed.url).hostname.replace(/^www\./, '');
+  } catch {
+    return parsed.url;
   }
 }
 
@@ -63,12 +78,12 @@ export function App() {
   useEffect(() => {
     if (!paperParam) return;
 
-    const parsed = parseArxivId(paperParam);
+    const parsed = parsePaperInput(paperParam);
     if (!parsed) {
       setState({
         kind: 'error',
-        title: 'Invalid arXiv ID',
-        message: `"${paperParam}" is not a valid arXiv link or identifier.`,
+        title: 'Invalid link or ID',
+        message: `"${paperParam}" is not a valid arXiv ID or http(s) URL.`,
         canRetry: false,
       });
       return;
@@ -78,7 +93,12 @@ export function App() {
     setState({ kind: 'loading' });
 
     if (isChromeExtension()) {
-      fetchPaperExtension(parsed.full, controller.signal)
+      const loader =
+        parsed.kind === 'arxiv'
+          ? fetchPaperExtension(parsed.parsed.full, controller.signal)
+          : fetchGeneralPaperExtension(parsed.url, controller.signal);
+
+      loader
         .then((paper) => {
           setState({ kind: 'ready', paper });
         })
@@ -103,7 +123,12 @@ export function App() {
       return () => controller.abort();
     }
 
-    fetch(`/api/paper/${encodeURIComponent(parsed.full)}`, { signal: controller.signal })
+    const endpoint =
+      parsed.kind === 'arxiv'
+        ? `/api/paper/${encodeURIComponent(parsed.parsed.full)}`
+        : `/api/url?target=${encodeURIComponent(parsed.url)}`;
+
+    fetch(endpoint, { signal: controller.signal })
       .then(async (res) => {
         if (res.ok) {
           const paper = (await res.json()) as Paper;
@@ -124,7 +149,6 @@ export function App() {
             canRetry: body.error === 'arxiv_down' || body.error === 'internal',
           });
         } else {
-          // Vite returns 502/504 when proxy target is down
           if (res.status === 502 || res.status === 504) {
             setState({
               kind: 'error',
@@ -161,6 +185,8 @@ export function App() {
     return <StartPage onOpenPaper={navigateToPaper} />;
   }
 
+  const badge = formatParamBadge(paperParam);
+
   if (state.kind === 'loading') {
     return (
       <div>
@@ -168,7 +194,7 @@ export function App() {
           <button type="button" className="toolbar-home" onClick={navigateHome}>
             Spidy
           </button>
-          <span className="toolbar-id">arXiv:{paperParam}</span>
+          <span className="toolbar-id">{badge}</span>
         </header>
         <div className="status-page-wrap">
           <div className="paper-sheet-shell" aria-label="Loading paper">
@@ -197,7 +223,7 @@ export function App() {
           <button type="button" className="toolbar-home" onClick={navigateHome}>
             Spidy
           </button>
-          <span className="toolbar-id">arXiv:{paperParam}</span>
+          <span className="toolbar-id">{badge}</span>
         </header>
         <div className="status-page-wrap">
           <div className="error-card">

@@ -20,7 +20,7 @@ export interface PaperLicense {
   url: string | null;
 }
 
-export type PaperSource = 'arxiv-html' | 'ar5iv' | 'abstract-only';
+export type PaperSource = 'arxiv-html' | 'ar5iv' | 'abstract-only' | 'web';
 
 export interface Paper {
   id: string;

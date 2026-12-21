@@ -1,20 +1,27 @@
-import { parseArxivId } from '../../shared/arxiv.ts';
+import { parseArxivId, parsePaperInput } from '../../shared/arxiv.ts';
 
-function buildSpidyUrl(paperId: string | null): string {
-  if (paperId) {
-    return chrome.runtime.getURL(`index.html?paper=${encodeURIComponent(paperId)}`);
+function buildSpidyUrl(paperParam: string | null): string {
+  if (paperParam) {
+    return chrome.runtime.getURL(`index.html?paper=${encodeURIComponent(paperParam)}`);
   }
   return chrome.runtime.getURL('index.html');
 }
 
+function resolveParam(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const parsed = parsePaperInput(raw);
+  if (!parsed) return null;
+  return parsed.kind === 'arxiv' ? parsed.parsed.full : parsed.url;
+}
+
 chrome.action.onClicked.addListener((tab) => {
-  const parsed = tab.url ? parseArxivId(tab.url) : null;
-  void chrome.tabs.create({ url: buildSpidyUrl(parsed ? parsed.full : null) });
+  const param = resolveParam(tab.url);
+  void chrome.tabs.create({ url: buildSpidyUrl(param) });
 });
 
 chrome.omnibox.onInputEntered.addListener((text, disposition) => {
-  const parsed = parseArxivId(text);
-  const url = buildSpidyUrl(parsed ? parsed.full : null);
+  const param = resolveParam(text);
+  const url = buildSpidyUrl(param);
   if (disposition === 'currentTab') {
     void chrome.tabs.update({ url });
   } else {

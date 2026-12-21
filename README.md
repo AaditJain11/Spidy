@@ -41,11 +41,14 @@ Spidy shares a single parsing and rendering core across two runtimes:
 
 ### Supported Paper Sources & Scope
 
-Currently, **Spidy supports arXiv only** (`arxiv.org/abs/*`, `/pdf/*`, `/html/*`, and bare new/old IDs such as `1706.03762`, `2401.01234v3`, `hep-th/9901001`, `math.AG/0601001v2`).
+Spidy supports both **arXiv** and **general HTML papers / web articles**:
 
-Why arXiv-only today:
-- Metadata comes from the **arXiv Atom API** (`export.arxiv.org/api/query`), serialized with a ≥ 3 s gap per arXiv's guidelines.
-- Full-text structure, math, and citations are extracted from **LaTeXML HTML** (`arxiv.org/html/<id>` with fallback to `ar5iv.labs.arxiv.org/html/<id>`), falling back to **abstract-only** when HTML is unavailable.
+- **arXiv** (`arxiv.org/abs/*`, `/pdf/*`, `/html/*`, and bare new/old IDs such as `1706.03762`, `2401.01234v3`, `hep-th/9901001`, `math.AG/0601001v2`):
+  - Fetches metadata from the **arXiv Atom API** (`export.arxiv.org/api/query`, serialized with a ≥ 3 s gap).
+  - Extracts full-text sections, math, and citations from **LaTeXML HTML** (`arxiv.org/html/<id>` with fallback to `ar5iv.labs.arxiv.org/html/<id>`), falling back to **abstract-only** when HTML is unavailable.
+- **General Papers & Web Articles** (any `http(s)://` HTML page — e.g. Distill, ACL Anthology HTML, Wikipedia, technical blogs):
+  - Extracts metadata (`citation_title`, `citation_author`, `citation_publication_date`, OpenGraph tags) and selects the primary article container via link-density scoring (`shared/generalParser.ts`), stripping navigation, sidebars, ads, and scripts while preserving headings (`h1`–`h6`), paragraphs, blockquotes, lists, and MathML.
+  - Note: Non-arXiv raw PDF binaries (`Content-Type: application/pdf`) are rejected with a clear message rather than parsed as HTML.
 - All `<math>` nodes are reconstructed through a strict MathML presentation tag/attribute allowlist (`shared/paperParser.ts`), stripping scripts, annotations, and unsafe attributes while preserving the raw TeX string.
 
 ---
@@ -96,7 +99,17 @@ npm run build:ext
 
 ### Extension Usage
 - **On any arXiv page** (`/abs/`, `/pdf/`, `/html/`): Click the floating **Crawl with Spidy** button in the bottom-right corner, or click the **Spidy** icon in Chrome's toolbar.
-- **From Chrome's address bar**: Type `spidy ` + an arXiv ID or URL (e.g. `spidy 1706.03762`) and press `Enter`.
+- **On any article / web paper**: Click the **Spidy** icon in Chrome's toolbar to open that page in Spidy's reader view.
+- **From Chrome's address bar**: Type `spidy ` + an arXiv ID or any URL (e.g. `spidy 1706.03762` or `spidy https://distill.pub/2017/momentum/`) and press `Enter`.
+
+### Deploy to Chrome Web Store
+1. Build a fresh extension bundle (`npm run build:ext`).
+2. Package the **contents** of `dist-ext/` into a `.zip` (with `manifest.json` at the zip root):
+   - **Windows (PowerShell)**: `Compress-Archive -Path dist-ext\* -DestinationPath spidy-extension.zip -Force`
+   - **macOS / Linux**: `cd dist-ext && zip -r ../spidy-extension.zip .`
+3. Register on the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole) (\$5 one-time fee).
+4. Upload `spidy-extension.zip`, fill out the Store Listing (category **Productivity**, screenshots, icons from `extension/icons/`), and in the **Privacy** tab declare zero personal data collection and justify `activeTab` + `host_permissions` as *"Reads the active tab URL or fetches user-requested paper/article URLs locally in the browser to render them in Spidy; no data is transmitted to external servers."*
+5. Submit for review (typically 1–3 business days).
 
 ---
 
@@ -112,7 +125,8 @@ npm run dev
 - **Web App**: `http://localhost:5173` (Vite, `strictPort: true`)
 - **API Server**: `http://127.0.0.1:8787` (Express + `tsx watch`, proxied under `/api`)
   - `GET /api/health` → `{ "ok": true }`
-  - `GET /api/paper/:id` → Parsed `Paper` JSON (`?refresh=1` bypasses cache)
+  - `GET /api/paper/:id` → Parsed arXiv `Paper` JSON (`?refresh=1` bypasses cache)
+  - `GET /api/url?target=<url>` → Parsed general HTML article/paper `Paper` JSON (`?refresh=1` bypasses cache)
 
 ### NPM Scripts
 
@@ -133,7 +147,7 @@ npm run dev
 | Mouse over paper | Spider follows cursor; top/bottom 15% edge-scrolls (yields 450 ms after wheel) |
 | `Space` | Pause or resume spider following |
 | `A` | Toggle hands-free **Auto crawl** (moving mouse > 2 px resumes manual control) |
-| `S` | **Hide / show spider** over the paper for unobstructed reading |
+| `S` | **Hide / show spider** (pauses crawling, scrolling, and all highlighting while hidden) |
 | `C` | Toggle **Clean mode** (hides toolbar, side panel, scrollbar, and cursor; `Esc` exits) |
 | `H` | Slide the right side panel open/closed (`420 ms ease-out`) |
 | `F` | Toggle the top-left **FPS / frame-time HUD** |
