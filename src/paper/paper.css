@@ -1,6 +1,7 @@
 /* Workspace & Shell */
 .workspace-shell {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -78,6 +79,10 @@
   color: var(--ink-dim);
 }
 
+.btn-label-short {
+  display: none;
+}
+
 .toolbar-btn.is-active kbd {
   border-color: rgba(111, 74, 48, 0.35);
   background: rgba(255, 255, 255, 0.7);
@@ -98,6 +103,7 @@
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   position: relative;
   scrollbar-width: thin;
   scrollbar-color: rgba(111, 74, 48, 0.25) transparent;
@@ -604,4 +610,133 @@
   background: #faf8f3;
   color: var(--ink);
   white-space: nowrap;
+}
+
+.panel-backdrop {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .panel-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(29, 27, 23, 0.28);
+    z-index: 24;
+  }
+
+  .side-panel-wrap {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    flex: none;
+    width: min(290px, 84vw);
+    transform: translateX(0);
+    transition: transform 280ms ease-out;
+    box-shadow: -8px 0 24px rgba(29, 27, 23, 0.14);
+    z-index: 26;
+  }
+
+  .side-panel-wrap.is-hidden {
+    width: min(290px, 84vw);
+    transform: translateX(100%);
+    pointer-events: none;
+    border-left-color: var(--hairline);
+  }
+
+  .panel-keys-section {
+    display: none;
+  }
+
+  .brown-slider::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+  }
+
+  .brown-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbar-btn {
+    padding: 0 8px;
+    font-size: 11px;
+    height: 28px;
+    white-space: nowrap;
+  }
+
+  .toolbar-btn kbd {
+    display: none;
+  }
+
+  .btn-label-full {
+    display: none;
+  }
+
+  .btn-label-short {
+    display: inline;
+  }
+
+  .toolbar-paused-pill {
+    font-size: 11px;
+    padding: 2px 8px;
+  }
+
+  .paper-sheet {
+    width: calc(100% - 14px);
+    margin: 10px auto 32px;
+    padding: 26px 16px 36px;
+  }
+
+  .paper-article {
+    font-size: 16px;
+    line-height: 1.58;
+    text-align: left;
+    hyphens: none;
+    -webkit-hyphens: none;
+  }
+
+  .paper-header {
+    margin-bottom: 24px;
+  }
+
+  .paper-title {
+    font-size: clamp(22px, 6.4vw, 30px);
+    margin-bottom: 12px;
+  }
+
+  .paper-authors {
+    font-size: 15px;
+    margin-bottom: 10px;
+  }
+
+  .paper-meta-line {
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 12px;
+  }
+
+  .paper-notices {
+    padding: 10px 12px;
+    font-size: 13px;
+    margin-bottom: 20px;
+  }
+
+  .section-chip {
+    font-size: 14px;
+    max-width: 100%;
+  }
+
+  .paper-eq {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media (max-width: 520px) {
+  .toolbar-id {
+    display: none;
+  }
 }

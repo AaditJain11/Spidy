@@ -121,6 +121,8 @@ export class SpiderHero {
   silkTopX: number;
 
   private lh: number;
+  private vpWidth = 1024;
+  private customHeight?: number;
   private spriteH: number;
   private spriteW: number;
   private wasPaused = false;
@@ -135,7 +137,8 @@ export class SpiderHero {
     this.smoothAimY = startY;
 
     this.lh = lineHeight;
-    this.spriteH = customHeight ?? clamp(lineHeight * 3.8, 92, 120);
+    this.customHeight = customHeight;
+    this.spriteH = customHeight ?? this.computeSpriteHeight(lineHeight, this.vpWidth);
     this.spriteW = this.spriteH * SPRITE_ASPECT;
 
     this.heroX = startX;
@@ -143,6 +146,14 @@ export class SpiderHero {
     this.silkTopX = startX;
 
     getHeroSprite();
+  }
+
+  private computeSpriteHeight(lineHeight: number, vpWidth: number): number {
+    const base = clamp(lineHeight * 3.8, 92, 120);
+    if (vpWidth > 0 && vpWidth < 640) {
+      return clamp(vpWidth * 0.16, 54, 76);
+    }
+    return base;
   }
 
   getWidth(): number {
@@ -155,8 +166,19 @@ export class SpiderHero {
 
   setLineHeight(lineHeight: number, customHeight?: number): void {
     this.lh = lineHeight;
-    this.spriteH = customHeight ?? clamp(lineHeight * 3.8, 92, 120);
+    if (customHeight !== undefined) {
+      this.customHeight = customHeight;
+    }
+    this.spriteH = this.customHeight ?? this.computeSpriteHeight(lineHeight, this.vpWidth);
     this.spriteW = this.spriteH * SPRITE_ASPECT;
+  }
+
+  setViewportWidth(vpWidth: number): void {
+    this.vpWidth = vpWidth;
+    if (this.customHeight === undefined) {
+      this.spriteH = this.computeSpriteHeight(this.lh, vpWidth);
+      this.spriteW = this.spriteH * SPRITE_ASPECT;
+    }
   }
 
   getAim(): Vec2 {

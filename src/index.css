@@ -93,7 +93,7 @@ body {
 .start-title {
   margin: 0 0 8px;
   font-family: var(--sans);
-  font-size: 44px;
+  font-size: clamp(32px, 8vw, 44px);
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.1;
@@ -113,6 +113,7 @@ body {
 
 .start-input {
   flex: 1;
+  min-width: 0;
   height: 48px;
   padding: 0 14px;
   font-family: var(--mono);
@@ -342,4 +343,39 @@ body {
 
 .btn-primary:hover {
   background: var(--brown-hover);
+}
+
+@media (max-width: 540px) {
+  .start-screen {
+    padding: 20px 16px 10vh;
+  }
+
+  .start-form {
+    flex-direction: column;
+  }
+
+  .start-input,
+  .start-go {
+    flex: none;
+    height: 44px;
+    width: 100%;
+  }
+
+  .toolbar {
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .status-page-wrap {
+    padding: 16px 10px 40px;
+  }
+
+  .paper-sheet-shell {
+    padding: 28px 18px;
+  }
+
+  .error-card {
+    margin: 20px auto;
+    padding: 20px 18px;
+  }
 }

@@ -98,10 +98,14 @@ export class StageController {
     const spawnX = this.sheetWidth * 0.5;
     const spawnY = Math.max(40, this.vpHeight * 0.25 - this.sheetOffsetY);
     this.spider = new SpiderHero(spawnX, spawnY, this.lineHeight);
-    const initHeroX = Math.max(
-      -this.sheetOffsetX + this.spider.getWidth() * 0.56,
-      this.articleOffsetX - this.spider.getWidth() * 0.34,
-    );
+    this.spider.setViewportWidth(this.vpWidth);
+    const isNarrow = this.vpWidth < 640;
+    const initHeroX = isNarrow
+      ? -this.sheetOffsetX + this.spider.getWidth() * 0.44
+      : Math.max(
+          -this.sheetOffsetX + this.spider.getWidth() * 0.56,
+          this.articleOffsetX - this.spider.getWidth() * 0.34,
+        );
     this.spider.heroX = initHeroX;
     this.spider.silkTopX = initHeroX;
     this.spider.heroY = 28 - this.sheetOffsetY;
@@ -136,6 +140,7 @@ export class StageController {
     this.viewportEl.addEventListener('scroll', this.onScroll, { passive: true });
     this.viewportEl.addEventListener('wheel', this.onWheel, { passive: true });
     this.viewportEl.addEventListener('mousemove', this.onMouseMove);
+    this.viewportEl.addEventListener('pointerdown', this.onPointerDown, { passive: true });
     this.viewportEl.addEventListener('mouseleave', this.onMouseLeave);
 
     this.lastTime = performance.now();
@@ -217,6 +222,7 @@ export class StageController {
     this.viewportEl.removeEventListener('scroll', this.onScroll);
     this.viewportEl.removeEventListener('wheel', this.onWheel);
     this.viewportEl.removeEventListener('mousemove', this.onMouseMove);
+    this.viewportEl.removeEventListener('pointerdown', this.onPointerDown);
     this.viewportEl.removeEventListener('mouseleave', this.onMouseLeave);
   }
 
@@ -246,6 +252,9 @@ export class StageController {
       if (this.spider) {
         this.spider.setLineHeight(lh);
       }
+    }
+    if (this.spider) {
+      this.spider.setViewportWidth(this.vpWidth);
     }
     if (!this.lastMeasuredKey) {
       this.lastMeasuredKey = `${Math.round(this.sheetWidth)}:${Math.round(this.sheetHeight)}:${this.lineHeight.toFixed(2)}`;
@@ -305,6 +314,20 @@ export class StageController {
         this.autoAnchorX = e.clientX;
         this.autoAnchorY = e.clientY;
       }
+    }
+  };
+
+  private onPointerDown = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch') return;
+    this.mouseClientX = e.clientX;
+    this.mouseClientY = e.clientY;
+    this.hasMousePos = true;
+    this.mouseOverPaper = true;
+
+    if (this.crawler.isActive()) {
+      this.crawler.stop();
+      this.cameraScrollVel = 0;
+      this.onAutoCrawlStop?.();
     }
   };
 
@@ -423,12 +446,18 @@ export class StageController {
       // 3. Spider-Man glides down the left pane / margin close to the active lines
       const heroW = this.spider.getWidth();
       const heroH = this.spider.getHeight();
-      const minLeftPageX = -this.sheetOffsetX + heroW * 0.56;
-      const nearLinesX = Math.max(minLeftPageX, this.articleOffsetX - heroW * 0.34);
-      const wantHeroX = nearLinesX + clamp((this.spider.aimX - nearLinesX) * 0.14, 0, 44);
+      const isNarrow = this.vpWidth < 640;
+      const minLeftPageX = -this.sheetOffsetX + heroW * (isNarrow ? 0.44 : 0.56);
+      const nearLinesX = isNarrow
+        ? minLeftPageX
+        : Math.max(minLeftPageX, this.articleOffsetX - heroW * 0.34);
+      const wantHeroX = isNarrow
+        ? nearLinesX
+        : nearLinesX + clamp((this.spider.aimX - nearLinesX) * 0.14, 0, 44);
 
       const aimVpY = this.spider.aimY + this.sheetOffsetY - this.scrollTop;
-      const hangVpY = clamp(aimVpY - heroH * 0.56, 16, Math.max(24, this.vpHeight - heroH - 12));
+      const hangOffset = isNarrow ? heroH * 0.85 : heroH * 0.56;
+      const hangVpY = clamp(aimVpY - hangOffset, 12, Math.max(24, this.vpHeight - heroH - 12));
       const wantHeroY = hangVpY + this.scrollTop - this.sheetOffsetY;
 
       this.spider.update(dt, target, this.speed, wantHeroX, wantHeroY);

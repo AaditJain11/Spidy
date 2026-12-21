@@ -35,10 +35,17 @@ function readStoredBool(key: string, fallback: boolean): boolean {
   }
 }
 
+function readStoredPanelOpen(): boolean {
+  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+    return false;
+  }
+  return readStoredBool(STORAGE_PANEL, true);
+}
+
 export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
   const [speed, setSpeed] = useState(() => readStoredNumber(STORAGE_SPEED, 0.22, 0, 1));
   const [density, setDensity] = useState(() => readStoredNumber(STORAGE_DENSITY, 0.42, 0.1, 0.9));
-  const [panelOpen, setPanelOpen] = useState(() => readStoredBool(STORAGE_PANEL, true));
+  const [panelOpen, setPanelOpen] = useState(() => readStoredPanelOpen());
   const [hideSpider, setHideSpider] = useState(false);
   const [paused, setPaused] = useState(false);
   const [autoCrawl, setAutoCrawl] = useState(false);
@@ -229,7 +236,10 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
         <div className="toolbar-spacer" />
 
         {paused ? (
-          <span className="toolbar-paused-pill">Paused · Space to resume</span>
+          <span className="toolbar-paused-pill">
+            <span className="btn-label-full">Paused · Space to resume</span>
+            <span className="btn-label-short">Paused</span>
+          </span>
         ) : null}
 
         <button
@@ -237,14 +247,16 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
           className={`toolbar-btn${autoCrawl ? ' is-active' : ''}`}
           onClick={toggleAutoCrawl}
         >
-          Auto crawl <kbd>A</kbd>
+          <span className="btn-label-full">Auto crawl</span>
+          <span className="btn-label-short">Auto</span> <kbd>A</kbd>
         </button>
         <button
           type="button"
           className={`toolbar-btn${hideSpider ? ' is-active' : ''}`}
           onClick={toggleHideSpider}
         >
-          Hide spider <kbd>S</kbd>
+          <span className="btn-label-full">Hide spider</span>
+          <span className="btn-label-short">Hide</span> <kbd>S</kbd>
         </button>
         <button
           type="button"
@@ -266,6 +278,10 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
         <div ref={viewportRef} className="paper-viewport">
           <PaperView paper={paper} sheetRef={sheetRef} articleRef={articleRef} />
         </div>
+
+        {panelOpen ? (
+          <div className="panel-backdrop" onClick={togglePanel} aria-hidden="true" />
+        ) : null}
 
         <canvas ref={canvasRef} className="spider-canvas" />
 

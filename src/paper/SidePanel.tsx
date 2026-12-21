@@ -124,7 +124,7 @@ export function SidePanel({
           </div>
         </div>
 
-        <div>
+        <div className="panel-keys-section">
           <h3 className="panel-label">Keys</h3>
           <ul className="keys-list">
             <li>
