@@ -1,9 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import { PaperFetchError } from './arxivClient.ts';
 import { getGeneralPaper, getPaper } from './paperService.ts';
 import type { ApiErrorResponse } from '../shared/types.ts';
 
-const PORT = 8787;
+const PORT = Number(process.env.PORT) || 8787;
+const HOST = process.env.PORT || process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
 
 const app = express();
 
@@ -66,6 +69,14 @@ app.get(/^\/api\/paper\/(.+)$/, async (req, res) => {
   }
 });
 
-app.listen(PORT, '127.0.0.1', () => {
-  console.log(`Spidy API listening on http://127.0.0.1:${PORT}`);
+const distDir = path.resolve(process.cwd(), 'dist');
+if ((process.env.PORT || process.env.NODE_ENV === 'production') && fs.existsSync(path.join(distDir, 'index.html'))) {
+  app.use(express.static(distDir));
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
+
+app.listen(PORT, HOST, () => {
+  console.log(`Spidy listening on http://${HOST}:${PORT}`);
 });
