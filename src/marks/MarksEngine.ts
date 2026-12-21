@@ -8,6 +8,11 @@ import {
 
 export type MarkStyle = 'box' | 'cyan' | 'bold' | 'orange' | 'magenta' | 'green' | 'pink';
 
+export interface Vec2Hit {
+  x: number;
+  y: number;
+}
+
 interface WordBox {
   index: number;
   el: HTMLElement;
@@ -68,7 +73,9 @@ export class MarksEngine {
 
   private modelTriggered = false;
   private clearCooldownOrigin: { x: number; y: number } | null = null;
+  private clearedViewTopY: number | null = null;
   private onReflow?: (paraId: number, deltaY: number) => void;
+  private onWordMarked?: (x: number, y: number, delayMs: number, isSpecial: boolean) => void;
 
   constructor(
     paperId: string,
@@ -76,12 +83,14 @@ export class MarksEngine {
     sheetEl: HTMLElement,
     articleEl: HTMLElement,
     onReflow?: (paraId: number, deltaY: number) => void,
+    onWordMarked?: (x: number, y: number, delayMs: number, isSpecial: boolean) => void,
   ) {
     this.seed = fnv1a32(paperId);
     this.title = title;
     this.sheetEl = sheetEl;
     this.articleEl = articleEl;
     this.onReflow = onReflow;
+    this.onWordMarked = onWordMarked;
 
     this.initWords();
     this.measureAll();
@@ -185,8 +194,10 @@ export class MarksEngine {
   private applyPopStyle(word: WordBox, style: MarkStyle, delayMs: number): void {
     const cls = `mark-${style}`;
     word.markedClass = cls;
+    const totalDelay = 65 + delayMs;
+    this.onWordMarked?.(word.cx, word.cy, totalDelay, false);
 
-    this.scheduleTimeout(delayMs, () => {
+    this.scheduleTimeout(totalDelay, () => {
       if (word.markedClass !== cls) return;
       if (word.el.getClientRects().length > 1) {
         word.el.classList.add(cls);
@@ -226,9 +237,16 @@ export class MarksEngine {
     });
   }
 
-  private applyPlainStyle(word: WordBox, cls: string, delayMs: number): void {
+  private applyPlainStyle(
+    word: WordBox,
+    cls: string,
+    delayMs: number,
+    isSpecial = false,
+  ): void {
     word.markedClass = cls;
-    this.scheduleTimeout(delayMs, () => {
+    const totalDelay = 65 + delayMs;
+    this.onWordMarked?.(word.cx, word.cy, totalDelay, isSpecial);
+    this.scheduleTimeout(totalDelay, () => {
       if (word.markedClass === cls) {
         word.el.classList.add(cls);
       }
@@ -239,6 +257,7 @@ export class MarksEngine {
     this.modelTriggered = true;
     word.decided = true;
     word.markedClass = 'mark-model';
+    this.onWordMarked?.(word.cx, word.cy, 70, true);
 
     const paraEl = word.paraEl;
     const oldParaH = paraEl.getBoundingClientRect().height;
@@ -298,6 +317,94 @@ export class MarksEngine {
     }
   }
 
+  private decideWord(word: WordBox, density: number): boolean {
+    if (word.decided) return false;
+
+    // Model name (first time reached in the paper)
+    if (word.isModelName && !this.modelTriggered) {
+      this.triggerModelName(word);
+      return true;
+    }
+
+    // Key results (always marked regardless of density)
+    if (word.specialRole !== null) {
+      word.decided = true;
+      const delay = rand01(this.seed, word.index, 4) * 35;
+      this.applyPlainStyle(
+        word,
+        word.specialRole === 'kr-num' ? 'mark-kr-num' : 'mark-kr-unit',
+        delay,
+        true,
+      );
+      if (word.pairIndex !== null) {
+        const mate = this.words[word.pairIndex];
+        if (mate && !mate.decided && mate.specialRole !== null) {
+          mate.decided = true;
+          this.applyPlainStyle(
+            mate,
+            mate.specialRole === 'kr-num' ? 'mark-kr-num' : 'mark-kr-unit',
+            delay,
+            true,
+          );
+        }
+      }
+      return true;
+    }
+
+    // Normal meaningful words
+    word.decided = true;
+    if (!word.meaningful) return false;
+    if (rand01(this.seed, word.index, 1) >= density) return false;
+
+    const baseDelay = rand01(this.seed, word.index, 4) * 70;
+    const chosen = pickStyle(rand01(this.seed, word.index, 2));
+    if (chosen.style === 'cyan') {
+      this.triggerCyanRun(word.index, baseDelay);
+    } else if (chosen.shaped) {
+      this.applyPopStyle(word, chosen.style, baseDelay);
+    } else {
+      this.applyPlainStyle(word, `mark-${chosen.style}`, baseDelay);
+    }
+    return true;
+  }
+
+  updateViewport(
+    viewTopY: number,
+    viewBottomY: number,
+    lineHeight: number,
+    density: number,
+    maxMarksPerFrame = 3,
+  ): Vec2Hit | null {
+    if (this.clearedViewTopY !== null) {
+      if (Math.abs(viewTopY - this.clearedViewTopY) < 1.5 * lineHeight) {
+        return null;
+      }
+      this.clearedViewTopY = null;
+    }
+
+    let markedCount = 0;
+    let lastTarget: Vec2Hit | null = null;
+    const topBound = viewTopY + 4;
+    const bottomBound = viewBottomY - 4;
+
+    for (let i = 0; i < this.words.length; i++) {
+      const word = this.words[i];
+      if (word.decided) continue;
+      if (word.w <= 0 || word.h <= 0) continue;
+      if (word.cy < topBound || word.cy > bottomBound) continue;
+
+      if (this.decideWord(word, density)) {
+        lastTarget = { x: word.cx, y: word.cy };
+        markedCount += 1;
+        if (markedCount >= maxMarksPerFrame) {
+          break;
+        }
+      }
+    }
+
+    return lastTarget;
+  }
+
   updateAt(
     spiderX: number,
     spiderY: number,
@@ -339,50 +446,7 @@ export class MarksEngine {
           const dy = word.cy - spiderY;
           if (dx * dx * invRx2 + dy * dy * invRy2 > 1) continue;
 
-          // Model name (first time reached in the paper)
-          if (word.isModelName && !this.modelTriggered) {
-            this.triggerModelName(word);
-            continue;
-          }
-
-          // Key results (always marked regardless of density)
-          if (word.specialRole !== null) {
-            word.decided = true;
-            const delay = rand01(this.seed, word.index, 4) * 35;
-            this.applyPlainStyle(
-              word,
-              word.specialRole === 'kr-num' ? 'mark-kr-num' : 'mark-kr-unit',
-              delay,
-            );
-            if (word.pairIndex !== null) {
-              const mate = this.words[word.pairIndex];
-              if (mate && !mate.decided && mate.specialRole !== null) {
-                mate.decided = true;
-                this.applyPlainStyle(
-                  mate,
-                  mate.specialRole === 'kr-num' ? 'mark-kr-num' : 'mark-kr-unit',
-                  delay,
-                );
-              }
-            }
-            continue;
-          }
-
-          // Normal meaningful words
-          word.decided = true;
-          if (!word.meaningful) continue;
-
-          if (rand01(this.seed, word.index, 1) >= density) continue;
-
-          const baseDelay = rand01(this.seed, word.index, 4) * 70;
-          const chosen = pickStyle(rand01(this.seed, word.index, 2));
-          if (chosen.style === 'cyan') {
-            this.triggerCyanRun(word.index, baseDelay);
-          } else if (chosen.shaped) {
-            this.applyPopStyle(word, chosen.style, baseDelay);
-          } else {
-            this.applyPlainStyle(word, `mark-${chosen.style}`, baseDelay);
-          }
+          this.decideWord(word, density);
         }
       }
     }
@@ -407,7 +471,7 @@ export class MarksEngine {
     }
   }
 
-  clear(spiderX: number, spiderY: number): void {
+  clear(spiderX: number, spiderY: number, viewTopY?: number): void {
     for (const id of this.activeTimeouts) {
       window.clearTimeout(id);
     }
@@ -421,6 +485,7 @@ export class MarksEngine {
     const hadModelReflow = this.modelTriggered;
     this.modelTriggered = false;
     this.clearCooldownOrigin = { x: spiderX, y: spiderY };
+    this.clearedViewTopY = viewTopY ?? null;
 
     for (const word of this.words) {
       word.decided = false;

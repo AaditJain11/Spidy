@@ -62,7 +62,7 @@ export function SidePanel({
           <div className="spider-card">
             <canvas ref={previewCanvasRef} className="spider-preview-canvas" />
             <div className="spider-card-text">
-              <strong>Spidy.</strong> Long-legged crawler. Marks every word it walks over.
+              <strong>Spidy.</strong> Swings above the page and shoots webs to mark words.
             </div>
           </div>
         </div>

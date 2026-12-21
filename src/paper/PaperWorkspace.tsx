@@ -12,7 +12,6 @@ interface PaperWorkspaceProps {
 const STORAGE_SPEED = 'spidy.speed';
 const STORAGE_DENSITY = 'spidy.density';
 const STORAGE_PANEL = 'spidy.panelOpen';
-const STORAGE_HIDE_SPIDER = 'spidy.hideSpider';
 
 function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
   try {
@@ -40,7 +39,7 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
   const [speed, setSpeed] = useState(() => readStoredNumber(STORAGE_SPEED, 0.6, 0, 1));
   const [density, setDensity] = useState(() => readStoredNumber(STORAGE_DENSITY, 0.42, 0.1, 0.9));
   const [panelOpen, setPanelOpen] = useState(() => readStoredBool(STORAGE_PANEL, true));
-  const [hideSpider, setHideSpider] = useState(() => readStoredBool(STORAGE_HIDE_SPIDER, false));
+  const [hideSpider, setHideSpider] = useState(false);
   const [paused, setPaused] = useState(false);
   const [autoCrawl, setAutoCrawl] = useState(false);
   const [cleanMode, setCleanMode] = useState(false);
@@ -151,11 +150,6 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
       if (next) {
         setAutoCrawl(false);
       }
-      try {
-        localStorage.setItem(STORAGE_HIDE_SPIDER, next ? '1' : '0');
-      } catch {
-        // ignore
-      }
       return next;
     });
   }, []);
@@ -165,11 +159,6 @@ export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
       const next = !prev;
       if (next) {
         setHideSpider(false);
-        try {
-          localStorage.setItem(STORAGE_HIDE_SPIDER, '0');
-        } catch {
-          // ignore
-        }
       }
       return next;
     });

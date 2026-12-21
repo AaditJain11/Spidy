@@ -1,4 +1,4 @@
-import { Spider } from './Spider.ts';
+import { SpiderHero } from './SpiderHero.ts';
 
 interface BarLine {
   x: number;
@@ -7,10 +7,9 @@ interface BarLine {
 }
 
 export class SpiderPreviewRunner {
-  private spider: Spider | null = null;
+  private hero: SpiderHero | null = null;
   private phase = 0;
-  private pauseTimer = 0;
-  private nextPausePhase = Math.PI;
+  private shotTimer = 0;
   private lastW = 0;
   private lastH = 0;
   private bars: BarLine[] = [];
@@ -19,9 +18,9 @@ export class SpiderPreviewRunner {
     this.bars = [];
     const marginX = 16;
     const usableW = Math.max(40, w - marginX * 2);
-    const widths = [0.92, 0.85, 0.96, 0.68, 0.88, 0.74];
-    const topY = 18;
-    const stepY = (h - 32) / (widths.length - 1);
+    const widths = [0.88, 0.72, 0.94, 0.62];
+    const topY = 66;
+    const stepY = (h - 76) / Math.max(1, widths.length - 1);
     for (let i = 0; i < widths.length; i++) {
       this.bars.push({
         x: marginX,
@@ -48,39 +47,29 @@ export class SpiderPreviewRunner {
       this.lastW = cssW;
       this.lastH = cssH;
       this.buildBars(cssW, cssH);
-      if (!this.spider) {
-        this.spider = new Spider(cssW * 0.5, cssH * 0.55, 11, 0x123456);
-      } else {
-        this.spider.teleport(cssW * 0.5, cssH * 0.55);
-      }
+      this.hero = new SpiderHero(cssW * 0.5, cssH * 0.72, 11, 58);
     }
 
-    const spider = this.spider;
-    if (!spider) return;
+    const hero = this.hero;
+    if (!hero) return;
 
     const cx = cssW * 0.5;
-    const cy = cssH * 0.54;
-    const rx = Math.max(30, cssW * 0.32);
-    const ry = Math.max(16, cssH * 0.23);
+    const rx = Math.max(24, cssW * 0.28);
+    this.phase += dt * (1.1 + speedSetting * 1.1);
+    const target = {
+      x: cx + rx * Math.sin(this.phase),
+      y: cssH * 0.75 + 12 * Math.sin(this.phase * 2),
+    };
 
-    let target: { x: number; y: number } | null = null;
-    if (this.pauseTimer > 0) {
-      this.pauseTimer -= dt;
-      target = null;
-    } else {
-      const omega = 0.75 + speedSetting * 0.85;
-      this.phase += dt * omega;
-      if (this.phase >= this.nextPausePhase) {
-        this.pauseTimer = 0.65;
-        this.nextPausePhase += Math.PI;
-      }
-      target = {
-        x: cx + rx * Math.sin(this.phase),
-        y: cy + ry * Math.sin(2 * this.phase),
-      };
+    hero.update(dt, target, 0.4 + speedSetting * 0.4, 8);
+
+    this.shotTimer -= dt;
+    if (this.shotTimer <= 0 && this.bars.length > 0) {
+      this.shotTimer = 0.45 - speedSetting * 0.2;
+      const bar = this.bars[Math.floor((Math.sin(this.phase * 3.7) * 0.5 + 0.5) * this.bars.length) % this.bars.length];
+      const tx = bar.x + bar.w * (0.2 + 0.6 * (Math.cos(this.phase * 2.1) * 0.5 + 0.5));
+      hero.shootWeb(tx, bar.y + 3, 70, false);
     }
-
-    spider.update(dt, target, 0.35 + speedSetting * 0.4);
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -89,7 +78,7 @@ export class SpiderPreviewRunner {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    // Faint grey text bars
+    // Faint grey text bars in lower half below hanging Spider-Man
     ctx.fillStyle = '#ece9e2';
     for (const bar of this.bars) {
       ctx.beginPath();
@@ -97,8 +86,7 @@ export class SpiderPreviewRunner {
       ctx.fill();
     }
 
-    // Draw the real spider (top of preview canvas is silkTopY = 0)
-    spider.draw(ctx, 0, 0, 0);
+    hero.draw(ctx, 0, 0, 0);
     ctx.restore();
   }
 }

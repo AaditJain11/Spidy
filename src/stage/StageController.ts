@@ -1,5 +1,6 @@
 import { MarksEngine } from '../marks/MarksEngine.ts';
-import { Spider, type Vec2 } from '../spider/Spider.ts';
+import type { Vec2 } from '../spider/Spider.ts';
+import { SpiderHero } from '../spider/SpiderHero.ts';
 import { AutoCrawler } from './AutoCrawler.ts';
 
 export interface StageOptions {
@@ -27,7 +28,7 @@ export class StageController {
   private fpsEl: HTMLElement | null;
   private onAutoCrawlStop?: () => void;
 
-  private spider: Spider;
+  private spider: SpiderHero;
   private marks: MarksEngine;
   private crawler: AutoCrawler;
   private speed: number;
@@ -95,7 +96,7 @@ export class StageController {
 
     const spawnX = this.sheetWidth * 0.5;
     const spawnY = Math.max(40, this.vpHeight * 0.38 - this.sheetOffsetY);
-    this.spider = new Spider(spawnX, spawnY, this.lineHeight);
+    this.spider = new SpiderHero(spawnX, spawnY, this.lineHeight);
     this.crawler = new AutoCrawler(this.sheetEl, this.articleEl, this.lineHeight);
     this.marks = new MarksEngine(
       opts.paperId,
@@ -104,6 +105,9 @@ export class StageController {
       this.articleEl,
       (_paraId, deltaY) => {
         this.crawler.onReflow(deltaY);
+      },
+      (x, y, delayMs, isSpecial) => {
+        this.spider.shootWeb(x, y, delayMs, isSpecial);
       },
     );
 
@@ -150,6 +154,7 @@ export class StageController {
     this.hideSpider = hidden;
     if (hidden) {
       this.marks.cancelPending();
+      this.spider.clearShots();
       if (this.crawler.isActive()) {
         this.crawler.stop();
         this.cameraScrollVel = 0;
@@ -174,7 +179,12 @@ export class StageController {
   }
 
   clearMarks(): void {
-    this.marks.clear(this.spider.x, this.spider.y);
+    this.spider.clearShots();
+    this.marks.clear(
+      this.spider.aimX,
+      this.spider.aimY,
+      this.scrollTop - this.sheetOffsetY,
+    );
   }
 
   setAutoCrawl(enabled: boolean): void {
@@ -183,7 +193,7 @@ export class StageController {
         this.autoAnchorX = this.mouseClientX;
         this.autoAnchorY = this.mouseClientY;
         this.cameraScrollVel = 0;
-        this.crawler.start(this.spider.x, this.spider.y, this.spider.angle, this.lineHeight);
+        this.crawler.start(this.spider.aimX, this.spider.aimY, -Math.PI / 2, this.lineHeight);
       }
     } else if (this.crawler.isActive()) {
       this.crawler.stop();
@@ -319,16 +329,16 @@ export class StageController {
       return;
     }
 
-    const spiderVpY = this.spider.y + this.sheetOffsetY - this.scrollTop;
+    const aimVpY = this.spider.aimY + this.sheetOffsetY - this.scrollTop;
 
     if (this.crawler.isActive()) {
       const deadLow = 0.35 * this.vpHeight;
       const deadHigh = 0.55 * this.vpHeight;
       let err = 0;
-      if (spiderVpY < deadLow) {
-        err = spiderVpY - deadLow;
-      } else if (spiderVpY > deadHigh) {
-        err = spiderVpY - deadHigh;
+      if (aimVpY < deadLow) {
+        err = aimVpY - deadLow;
+      } else if (aimVpY > deadHigh) {
+        err = aimVpY - deadHigh;
       }
       const desiredVel = clamp(err * 3.5, -420, 420);
       this.cameraScrollVel += (desiredVel - this.cameraScrollVel) * (1 - Math.exp(-dt / 0.25));
@@ -342,12 +352,12 @@ export class StageController {
     const topZone = 0.15 * this.vpHeight;
     const bottomZone = 0.85 * this.vpHeight;
 
-    if (spiderVpY < topZone && this.spider.vy < -5) {
-      const depth = clamp((topZone - spiderVpY) / topZone, 0, 1);
+    if (aimVpY < topZone && this.spider.aimVy < -5) {
+      const depth = clamp((topZone - aimVpY) / topZone, 0, 1);
       const scrollVel = -600 * Math.pow(depth, 1.5);
       this.applyScrollStep(scrollVel, dt);
-    } else if (spiderVpY > bottomZone && this.spider.vy > 5) {
-      const depth = clamp((spiderVpY - bottomZone) / topZone, 0, 1);
+    } else if (aimVpY > bottomZone && this.spider.aimVy > 5) {
+      const depth = clamp((aimVpY - bottomZone) / topZone, 0, 1);
       const scrollVel = 600 * Math.pow(depth, 1.5);
       this.applyScrollStep(scrollVel, dt);
     }
@@ -380,22 +390,45 @@ export class StageController {
         }
       }
 
-      // 2. Spider update
-      this.spider.update(dt, target, this.speed);
+      // 2. Visible-screen auto-highlighting (initial view + every scroll)
+      const viewTopPageY = this.scrollTop - this.sheetOffsetY;
+      const viewBottomPageY = viewTopPageY + this.vpHeight;
+      let autoWebTarget: Vec2 | null = null;
+      if (!this.paused) {
+        autoWebTarget = this.marks.updateViewport(
+          viewTopPageY,
+          viewBottomPageY,
+          this.lineHeight,
+          this.density,
+        );
+      }
 
-      // 3. Marks update
-      this.marks.updateAt(
-        this.spider.x,
-        this.spider.y,
-        this.lineHeight,
-        this.spider.maxSpeedSeen,
-        this.density,
-      );
+      // If no manual/AutoCrawl target, gently swing Spider-Man toward the words he is webbing
+      if (!target && autoWebTarget) {
+        target = autoWebTarget;
+      }
 
-      // 4. Scrolling
+      // 3. Spider-Man update (hangs near top, above reading line)
+      const aimVpY = this.spider.aimY + this.sheetOffsetY - this.scrollTop;
+      const hangVpY = clamp(aimVpY - 175, 16, Math.max(24, this.vpHeight * 0.2));
+      const hangPageY = hangVpY + this.scrollTop - this.sheetOffsetY;
+      this.spider.update(dt, target, this.speed, hangPageY);
+
+      // 4. Cursor-proximity marks (also shoots webs under cursor immediately)
+      if (!this.paused) {
+        this.marks.updateAt(
+          this.spider.aimX,
+          this.spider.aimY,
+          this.lineHeight,
+          this.spider.maxSpeedSeen,
+          this.density,
+        );
+      }
+
+      // 5. Scrolling
       this.updateScrolling(now, dt);
 
-      // 5. Draw
+      // 6. Draw
       const ctx = this.canvasEl.getContext('2d');
       if (ctx) {
         const dpr = window.devicePixelRatio || 1;
