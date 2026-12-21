@@ -141,6 +141,32 @@ export async function fetchPaperExtension(
 
   const job = (async (): Promise<Paper> => {
     const apiUrl = `https://export.arxiv.org/api/query?id_list=${encodeURIComponent(parsed.full)}`;
+
+    const htmlFetchPromise = (async (): Promise<{
+      html: string | null;
+      source: 'arxiv-html' | 'ar5iv' | 'abstract-only';
+    }> => {
+      try {
+        const r1 = await fetchWithTimeout(`https://arxiv.org/html/${parsed.full}`, signal);
+        if (r1.status >= 200 && r1.status < 300 && isValidLatexml(r1.text, r1.url)) {
+          return { html: r1.text, source: 'arxiv-html' };
+        }
+      } catch {
+        // Fall through to ar5iv
+      }
+
+      try {
+        const r2 = await fetchWithTimeout(`https://ar5iv.labs.arxiv.org/html/${parsed.full}`, signal);
+        if (r2.status >= 200 && r2.status < 300 && isValidLatexml(r2.text, r2.url)) {
+          return { html: r2.text, source: 'ar5iv' };
+        }
+      } catch {
+        // Fall through to abstract-only
+      }
+
+      return { html: null, source: 'abstract-only' };
+    })();
+
     let apiRes: { status: number; url: string; text: string };
     try {
       apiRes = await enqueueApi(() => fetchWithTimeout(apiUrl, signal));
@@ -172,30 +198,7 @@ export async function fetchPaperExtension(
       throw new ExtensionFetchError('not_found', `Paper arXiv:${parsed.full} was not found.`);
     }
 
-    let html: string | null = null;
-    let source: 'arxiv-html' | 'ar5iv' | 'abstract-only' = 'abstract-only';
-
-    try {
-      const r1 = await fetchWithTimeout(`https://arxiv.org/html/${parsed.full}`, signal);
-      if (r1.status >= 200 && r1.status < 300 && isValidLatexml(r1.text, r1.url)) {
-        html = r1.text;
-        source = 'arxiv-html';
-      }
-    } catch {
-      // Fall through to ar5iv
-    }
-
-    if (!html) {
-      try {
-        const r2 = await fetchWithTimeout(`https://ar5iv.labs.arxiv.org/html/${parsed.full}`, signal);
-        if (r2.status >= 200 && r2.status < 300 && isValidLatexml(r2.text, r2.url)) {
-          html = r2.text;
-          source = 'ar5iv';
-        }
-      } catch {
-        // Fall through to abstract-only
-      }
-    }
+    const { html, source } = await htmlFetchPromise;
 
     let absHtml: string | null = null;
     if (!extractLicense(html, null)) {

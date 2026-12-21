@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { parsePaperInput } from '../shared/arxiv.ts';
 import type { ApiErrorCode, ApiErrorResponse, Paper } from '../shared/types.ts';
-import {
-  ExtensionFetchError,
-  fetchGeneralPaperExtension,
-  fetchPaperExtension,
-} from './ext/extensionPaperLoader.ts';
 import { StartPage } from './StartPage.tsx';
 import { PaperWorkspace } from './paper/PaperWorkspace.tsx';
 
@@ -93,23 +88,27 @@ export function App() {
     setState({ kind: 'loading' });
 
     if (isChromeExtension()) {
-      const loader =
-        parsed.kind === 'arxiv'
-          ? fetchPaperExtension(parsed.parsed.full, controller.signal)
-          : fetchGeneralPaperExtension(parsed.url, controller.signal);
-
-      loader
+      import('./ext/extensionPaperLoader.ts')
+        .then(({ fetchPaperExtension, fetchGeneralPaperExtension }) =>
+          parsed.kind === 'arxiv'
+            ? fetchPaperExtension(parsed.parsed.full, controller.signal)
+            : fetchGeneralPaperExtension(parsed.url, controller.signal),
+        )
         .then((paper) => {
           setState({ kind: 'ready', paper });
         })
         .catch((err: unknown) => {
           if (err instanceof DOMException && err.name === 'AbortError') return;
-          if (err instanceof ExtensionFetchError) {
+          const errCode =
+            err && typeof err === 'object' && 'code' in err
+              ? (err as { code: ApiErrorCode }).code
+              : null;
+          if (errCode) {
             setState({
               kind: 'error',
-              title: errorTitleFor(err.code),
-              message: err.message,
-              canRetry: err.code === 'arxiv_down' || err.code === 'internal',
+              title: errorTitleFor(errCode),
+              message: err instanceof Error ? err.message : 'Unexpected error.',
+              canRetry: errCode === 'arxiv_down' || errCode === 'internal',
             });
           } else {
             setState({

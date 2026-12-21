@@ -71,8 +71,10 @@ async function loadPaper(id: string, key: string, refresh: boolean): Promise<Pap
     }
   }
 
-  const { xml: atomXml, meta } = await fetchAtomMetadata(id);
-  const { html, source, htmlUrl } = await fetchPaperHtml(id);
+  const [{ xml: atomXml, meta }, { html, source, htmlUrl }] = await Promise.all([
+    fetchAtomMetadata(id),
+    fetchPaperHtml(id),
+  ]);
 
   let absHtml: string | null = null;
   if (!extractLicense(html, null)) {

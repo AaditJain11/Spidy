@@ -42,12 +42,14 @@ export class StageController {
   private vpWidth = 800;
   private vpHeight = 600;
   private sheetWidth = 720;
+  private sheetHeight = 0;
   private sheetOffsetX = 0;
   private sheetOffsetY = 40;
   private lineHeight = 29;
   private scrollTop = 0;
   private scrollFloat = 0;
   private maxScrollTop = 0;
+  private lastMeasuredKey = '';
 
   // Scrolling state
   private wheelYieldUntil = 0;
@@ -106,9 +108,7 @@ export class StageController {
     );
 
     this.resizeObs = new ResizeObserver(() => {
-      this.measureLayout();
-      this.marks.measureAll();
-      this.crawler.onLayoutChanged(this.lineHeight);
+      this.handleLayoutMaybeChanged(false);
     });
     this.resizeObs.observe(this.viewportEl);
     this.resizeObs.observe(this.sheetEl);
@@ -116,9 +116,7 @@ export class StageController {
     if (document.fonts && document.fonts.ready) {
       void document.fonts.ready.then(() => {
         if (!this.destroyed) {
-          this.measureLayout();
-          this.marks.measureAll();
-          this.crawler.onLayoutChanged(this.lineHeight);
+          this.handleLayoutMaybeChanged(true);
         }
       });
     }
@@ -161,9 +159,18 @@ export class StageController {
   }
 
   notifyLayoutChange(): void {
+    this.handleLayoutMaybeChanged(true);
+  }
+
+  private handleLayoutMaybeChanged(forceWords: boolean): void {
+    const prevKey = this.lastMeasuredKey;
     this.measureLayout();
-    this.marks.measureAll();
-    this.crawler.onLayoutChanged(this.lineHeight);
+    const nextKey = `${Math.round(this.sheetWidth)}:${Math.round(this.sheetHeight)}:${this.lineHeight.toFixed(2)}`;
+    if (forceWords || nextKey !== prevKey) {
+      this.lastMeasuredKey = nextKey;
+      this.marks.measureAll();
+      this.crawler.onLayoutChanged(this.lineHeight);
+    }
   }
 
   clearMarks(): void {
@@ -205,6 +212,7 @@ export class StageController {
     this.vpWidth = vpRect.width;
     this.vpHeight = vpRect.height;
     this.sheetWidth = sheetRect.width;
+    this.sheetHeight = sheetRect.height;
     this.sheetOffsetX = sheetRect.left - vpRect.left;
     this.sheetOffsetY = sheetRect.top - vpRect.top + scrollTopNow;
     this.scrollTop = scrollTopNow;
@@ -218,6 +226,9 @@ export class StageController {
       if (this.spider) {
         this.spider.setLineHeight(lh);
       }
+    }
+    if (!this.lastMeasuredKey) {
+      this.lastMeasuredKey = `${Math.round(this.sheetWidth)}:${Math.round(this.sheetHeight)}:${this.lineHeight.toFixed(2)}`;
     }
 
     const dpr = window.devicePixelRatio || 1;

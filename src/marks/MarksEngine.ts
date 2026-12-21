@@ -25,7 +25,6 @@ interface WordBox {
   h: number;
   cx: number;
   cy: number;
-  multiLine: boolean;
   decided: boolean;
   markedClass: string | null;
 }
@@ -134,7 +133,6 @@ export class MarksEngine {
         h: 0,
         cx: 0,
         cy: 0,
-        multiLine: false,
         decided: false,
         markedClass: null,
       };
@@ -151,7 +149,6 @@ export class MarksEngine {
       word.h = r.height;
       word.cx = word.x + word.w * 0.5;
       word.cy = word.y + word.h * 0.5;
-      word.multiLine = word.el.getClientRects().length > 1;
     }
     this.rebuildGrid();
   }
@@ -191,7 +188,7 @@ export class MarksEngine {
 
     this.scheduleTimeout(delayMs, () => {
       if (word.markedClass !== cls) return;
-      if (word.multiLine) {
+      if (word.el.getClientRects().length > 1) {
         word.el.classList.add(cls);
         return;
       }
@@ -261,7 +258,6 @@ export class MarksEngine {
       w.h = r.height;
       w.cx = w.x + w.w * 0.5;
       w.cy = w.y + w.h * 0.5;
-      w.multiLine = w.el.getClientRects().length > 1;
     }
 
     // Shift all words after this paragraph by the measured vertical offset
