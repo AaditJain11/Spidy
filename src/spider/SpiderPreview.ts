@@ -16,14 +16,15 @@ export class SpiderPreviewRunner {
 
   private buildBars(w: number, h: number): void {
     this.bars = [];
-    const marginX = 16;
-    const usableW = Math.max(40, w - marginX * 2);
-    const widths = [0.88, 0.72, 0.94, 0.62];
-    const topY = 66;
-    const stepY = (h - 76) / Math.max(1, widths.length - 1);
+    const marginLeft = 68;
+    const marginRight = 14;
+    const usableW = Math.max(40, w - marginLeft - marginRight);
+    const widths = [0.92, 0.78, 0.96, 0.65, 0.84];
+    const topY = 24;
+    const stepY = (h - 44) / Math.max(1, widths.length - 1);
     for (let i = 0; i < widths.length; i++) {
       this.bars.push({
-        x: marginX,
+        x: marginLeft,
         y: Math.round(topY + i * stepY),
         w: Math.round(usableW * widths[i]),
       });
@@ -47,28 +48,30 @@ export class SpiderPreviewRunner {
       this.lastW = cssW;
       this.lastH = cssH;
       this.buildBars(cssW, cssH);
-      this.hero = new SpiderHero(cssW * 0.5, cssH * 0.72, 11, 58);
+      this.hero = new SpiderHero(34, cssH * 0.5, 11, 56);
     }
 
     const hero = this.hero;
     if (!hero) return;
 
-    const cx = cssW * 0.5;
-    const rx = Math.max(24, cssW * 0.28);
-    this.phase += dt * (1.1 + speedSetting * 1.1);
+    this.phase += dt * (0.9 + speedSetting * 1.2);
+    const barIdx = Math.floor((this.phase * 0.45) % Math.max(1, this.bars.length));
+    const activeBar = this.bars[barIdx] ?? { x: 72, y: cssH * 0.5, w: 90 };
+    const lineProg = (this.phase * 0.45) % 1;
+
     const target = {
-      x: cx + rx * Math.sin(this.phase),
-      y: cssH * 0.75 + 12 * Math.sin(this.phase * 2),
+      x: activeBar.x + activeBar.w * lineProg,
+      y: activeBar.y + 3,
     };
 
-    hero.update(dt, target, 0.4 + speedSetting * 0.4, 8);
+    const hangX = 32 + lineProg * 8;
+    const hangY = Math.max(12, Math.min(cssH - 64, activeBar.y - 24));
+    hero.update(dt, target, 0.25 + speedSetting * 0.5, hangX, hangY);
 
     this.shotTimer -= dt;
     if (this.shotTimer <= 0 && this.bars.length > 0) {
-      this.shotTimer = 0.45 - speedSetting * 0.2;
-      const bar = this.bars[Math.floor((Math.sin(this.phase * 3.7) * 0.5 + 0.5) * this.bars.length) % this.bars.length];
-      const tx = bar.x + bar.w * (0.2 + 0.6 * (Math.cos(this.phase * 2.1) * 0.5 + 0.5));
-      hero.shootWeb(tx, bar.y + 3, 70, false);
+      this.shotTimer = Math.max(0.18, 0.58 - speedSetting * 0.32);
+      hero.shootWeb(target.x, target.y, 75, false);
     }
 
     const ctx = canvas.getContext('2d');
@@ -78,7 +81,7 @@ export class SpiderPreviewRunner {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 
-    // Faint grey text bars in lower half below hanging Spider-Man
+    // Faint grey text bars on the right side
     ctx.fillStyle = '#ece9e2';
     for (const bar of this.bars) {
       ctx.beginPath();

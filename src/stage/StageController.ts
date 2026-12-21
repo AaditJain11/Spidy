@@ -46,6 +46,7 @@ export class StageController {
   private sheetHeight = 0;
   private sheetOffsetX = 0;
   private sheetOffsetY = 40;
+  private articleOffsetX = 84;
   private lineHeight = 29;
   private scrollTop = 0;
   private scrollFloat = 0;
@@ -95,8 +96,15 @@ export class StageController {
     this.scrollFloat = this.scrollTop;
 
     const spawnX = this.sheetWidth * 0.5;
-    const spawnY = Math.max(40, this.vpHeight * 0.38 - this.sheetOffsetY);
+    const spawnY = Math.max(40, this.vpHeight * 0.25 - this.sheetOffsetY);
     this.spider = new SpiderHero(spawnX, spawnY, this.lineHeight);
+    const initHeroX = Math.max(
+      -this.sheetOffsetX + this.spider.getWidth() * 0.56,
+      this.articleOffsetX - this.spider.getWidth() * 0.34,
+    );
+    this.spider.heroX = initHeroX;
+    this.spider.silkTopX = initHeroX;
+    this.spider.heroY = 28 - this.sheetOffsetY;
     this.crawler = new AutoCrawler(this.sheetEl, this.articleEl, this.lineHeight);
     this.marks = new MarksEngine(
       opts.paperId,
@@ -215,6 +223,7 @@ export class StageController {
   private measureLayout(): void {
     const vpRect = this.viewportEl.getBoundingClientRect();
     const sheetRect = this.sheetEl.getBoundingClientRect();
+    const articleRect = this.articleEl.getBoundingClientRect();
     const scrollTopNow = this.viewportEl.scrollTop;
 
     this.vpLeft = vpRect.left;
@@ -225,6 +234,7 @@ export class StageController {
     this.sheetHeight = sheetRect.height;
     this.sheetOffsetX = sheetRect.left - vpRect.left;
     this.sheetOffsetY = sheetRect.top - vpRect.top + scrollTopNow;
+    this.articleOffsetX = articleRect.left - sheetRect.left;
     this.scrollTop = scrollTopNow;
     this.scrollFloat = scrollTopNow;
     this.maxScrollTop = Math.max(0, this.viewportEl.scrollHeight - vpRect.height);
@@ -390,7 +400,7 @@ export class StageController {
         }
       }
 
-      // 2. Visible-screen auto-highlighting (initial view + every scroll)
+      // 2. Visible-screen auto-highlighting (line-by-line paced by speed, on open and every scroll)
       const viewTopPageY = this.scrollTop - this.sheetOffsetY;
       const viewBottomPageY = viewTopPageY + this.vpHeight;
       let autoWebTarget: Vec2 | null = null;
@@ -400,19 +410,28 @@ export class StageController {
           viewBottomPageY,
           this.lineHeight,
           this.density,
+          dt,
+          this.speed,
         );
       }
 
-      // If no manual/AutoCrawl target, gently swing Spider-Man toward the words he is webbing
+      // If no manual/AutoCrawl target, aim toward the word currently being webbed
       if (!target && autoWebTarget) {
         target = autoWebTarget;
       }
 
-      // 3. Spider-Man update (hangs near top, above reading line)
+      // 3. Spider-Man glides down the left pane / margin close to the active lines
+      const heroW = this.spider.getWidth();
+      const heroH = this.spider.getHeight();
+      const minLeftPageX = -this.sheetOffsetX + heroW * 0.56;
+      const nearLinesX = Math.max(minLeftPageX, this.articleOffsetX - heroW * 0.34);
+      const wantHeroX = nearLinesX + clamp((this.spider.aimX - nearLinesX) * 0.14, 0, 44);
+
       const aimVpY = this.spider.aimY + this.sheetOffsetY - this.scrollTop;
-      const hangVpY = clamp(aimVpY - 175, 16, Math.max(24, this.vpHeight * 0.2));
-      const hangPageY = hangVpY + this.scrollTop - this.sheetOffsetY;
-      this.spider.update(dt, target, this.speed, hangPageY);
+      const hangVpY = clamp(aimVpY - heroH * 0.56, 16, Math.max(24, this.vpHeight - heroH - 12));
+      const wantHeroY = hangVpY + this.scrollTop - this.sheetOffsetY;
+
+      this.spider.update(dt, target, this.speed, wantHeroX, wantHeroY);
 
       // 4. Cursor-proximity marks (also shoots webs under cursor immediately)
       if (!this.paused) {

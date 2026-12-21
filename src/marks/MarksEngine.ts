@@ -74,6 +74,7 @@ export class MarksEngine {
   private modelTriggered = false;
   private clearCooldownOrigin: { x: number; y: number } | null = null;
   private clearedViewTopY: number | null = null;
+  private viewportMarkBudget = 0;
   private onReflow?: (paraId: number, deltaY: number) => void;
   private onWordMarked?: (x: number, y: number, delayMs: number, isSpecial: boolean) => void;
 
@@ -373,13 +374,22 @@ export class MarksEngine {
     viewBottomY: number,
     lineHeight: number,
     density: number,
-    maxMarksPerFrame = 3,
+    dt: number,
+    speed: number,
   ): Vec2Hit | null {
     if (this.clearedViewTopY !== null) {
       if (Math.abs(viewTopY - this.clearedViewTopY) < 1.5 * lineHeight) {
         return null;
       }
       this.clearedViewTopY = null;
+    }
+
+    // Line-by-line pace controlled by the speed slider (0..1)
+    const wordsPerSec = 3.5 + 26 * Math.min(1, Math.max(0, speed));
+    this.viewportMarkBudget = Math.min(3, this.viewportMarkBudget + dt * wordsPerSec);
+    const maxMarks = Math.floor(this.viewportMarkBudget);
+    if (maxMarks <= 0) {
+      return null;
     }
 
     let markedCount = 0;
@@ -396,7 +406,8 @@ export class MarksEngine {
       if (this.decideWord(word, density)) {
         lastTarget = { x: word.cx, y: word.cy };
         markedCount += 1;
-        if (markedCount >= maxMarksPerFrame) {
+        this.viewportMarkBudget = Math.max(0, this.viewportMarkBudget - 1);
+        if (markedCount >= maxMarks) {
           break;
         }
       }
@@ -486,6 +497,7 @@ export class MarksEngine {
     this.modelTriggered = false;
     this.clearCooldownOrigin = { x: spiderX, y: spiderY };
     this.clearedViewTopY = viewTopY ?? null;
+    this.viewportMarkBudget = 0;
 
     for (const word of this.words) {
       word.decided = false;

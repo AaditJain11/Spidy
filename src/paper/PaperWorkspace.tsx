@@ -9,7 +9,7 @@ interface PaperWorkspaceProps {
   onGoHome: () => void;
 }
 
-const STORAGE_SPEED = 'spidy.speed';
+const STORAGE_SPEED = 'spidy.speed.v2';
 const STORAGE_DENSITY = 'spidy.density';
 const STORAGE_PANEL = 'spidy.panelOpen';
 
@@ -36,7 +36,7 @@ function readStoredBool(key: string, fallback: boolean): boolean {
 }
 
 export function PaperWorkspace({ paper, onGoHome }: PaperWorkspaceProps) {
-  const [speed, setSpeed] = useState(() => readStoredNumber(STORAGE_SPEED, 0.6, 0, 1));
+  const [speed, setSpeed] = useState(() => readStoredNumber(STORAGE_SPEED, 0.22, 0, 1));
   const [density, setDensity] = useState(() => readStoredNumber(STORAGE_DENSITY, 0.42, 0.1, 0.9));
   const [panelOpen, setPanelOpen] = useState(() => readStoredBool(STORAGE_PANEL, true));
   const [hideSpider, setHideSpider] = useState(false);

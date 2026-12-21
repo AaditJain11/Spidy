@@ -31,6 +31,68 @@ function getHeroSprite(): HTMLImageElement | null {
   return sharedSpriteLoaded ? sharedSprite : null;
 }
 
+/**
+ * Draws a crisp 8-spoke scalloped comic spiderweb matching the uploaded reference:
+ * 8 radial spokes extending past the outer ring, 1 inner circle, and 2 scalloped rings.
+ */
+function drawComicWeb(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  alpha: number,
+  strokeColor: string,
+  lineWidth: number,
+): void {
+  if (alpha <= 0.01 || radius <= 1) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const spokes = 8;
+  const step = (Math.PI * 2) / spokes;
+
+  // 8 radial spokes
+  ctx.beginPath();
+  for (let i = 0; i < spokes; i++) {
+    const a = i * step;
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius);
+  }
+  ctx.stroke();
+
+  // Inner circle
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.25, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Two scalloped (inward-curving) concentric rings
+  for (const ringFrac of [0.52, 0.8]) {
+    const r = radius * ringFrac;
+    const ctrlR = r * 0.72;
+    ctx.beginPath();
+    for (let i = 0; i < spokes; i++) {
+      const a1 = i * step;
+      const a2 = (i + 1) * step;
+      const midA = a1 + step * 0.5;
+      const sx = cx + Math.cos(a1) * r;
+      const sy = cy + Math.sin(a1) * r;
+      const ex = cx + Math.cos(a2) * r;
+      const ey = cy + Math.sin(a2) * r;
+      const kx = cx + Math.cos(midA) * ctrlR;
+      const ky = cy + Math.sin(midA) * ctrlR;
+      if (i === 0) ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(kx, ky, ex, ey);
+    }
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 // Normalized anchor points inside public/spidy-hero.png (506x588)
 const ATTACH_NX = 0.549;
 const ATTACH_NY = 0.01;
@@ -41,7 +103,7 @@ const HEAD_NY = 0.72;
 const SPRITE_ASPECT = 506 / 588;
 
 export class SpiderHero {
-  // Aim point in page coordinates (follows cursor / AutoCrawler, marks words)
+  // Aim point in page coordinates (follows cursor / AutoCrawler / line-by-line sweep)
   aimX: number;
   aimY: number;
   aimVx = 0;
@@ -50,7 +112,7 @@ export class SpiderHero {
   smoothAimY: number;
   maxSpeedSeen = 0;
 
-  // Hanging Spider-Man position in page coordinates (swings above reading zone)
+  // Hanging Spider-Man position in page coordinates (hangs on the left beside active lines)
   heroX: number;
   heroY: number;
   heroVx = 0;
@@ -73,20 +135,27 @@ export class SpiderHero {
     this.smoothAimY = startY;
 
     this.lh = lineHeight;
-    this.spriteH = customHeight ?? clamp(lineHeight * 4.0, 96, 128);
+    this.spriteH = customHeight ?? clamp(lineHeight * 3.8, 92, 120);
     this.spriteW = this.spriteH * SPRITE_ASPECT;
 
     this.heroX = startX;
-    this.heroY = startY - this.spriteH * 0.85;
+    this.heroY = startY - this.spriteH * 0.5;
     this.silkTopX = startX;
 
-    // Trigger image preload immediately
     getHeroSprite();
+  }
+
+  getWidth(): number {
+    return this.spriteW;
+  }
+
+  getHeight(): number {
+    return this.spriteH;
   }
 
   setLineHeight(lineHeight: number, customHeight?: number): void {
     this.lh = lineHeight;
-    this.spriteH = customHeight ?? clamp(lineHeight * 4.0, 96, 128);
+    this.spriteH = customHeight ?? clamp(lineHeight * 3.8, 92, 120);
     this.spriteW = this.spriteH * SPRITE_ASPECT;
   }
 
@@ -95,16 +164,16 @@ export class SpiderHero {
   }
 
   shootWeb(targetX: number, targetY: number, delayMs: number, isSpecial: boolean): void {
-    if (this.shots.length >= 64) {
+    if (this.shots.length >= 48) {
       this.shots.shift();
     }
-    const travelDur = clamp(0.075 + (delayMs / 1000) * 0.65, 0.075, 0.18);
+    const travelDur = clamp(0.085 + (delayMs / 1000) * 0.65, 0.085, 0.2);
     this.shots.push({
       tx: targetX,
       ty: targetY,
       elapsed: 0,
       travelDur,
-      fadeDur: isSpecial ? 0.85 : 0.62,
+      fadeDur: isSpecial ? 1.15 : 0.88,
       isSpecial,
     });
     if (isSpecial) {
@@ -121,12 +190,13 @@ export class SpiderHero {
     dt: number,
     target: Vec2 | null,
     speedSetting: number,
-    preferredHangPageY: number,
+    preferredHeroX: number,
+    preferredHeroY: number,
   ): void {
     this.time += dt;
     const s = clamp(speedSetting, 0, 1);
 
-    // 1. Update aim point (smooth critically damped spring toward cursor / AutoCrawler)
+    // 1. Update aim point
     if (target) {
       if (this.wasPaused) {
         this.smoothAimX = this.aimX;
@@ -134,15 +204,15 @@ export class SpiderHero {
         this.wasPaused = false;
       }
 
-      const tau = lerp(0.12, 0.035, s);
+      const tau = lerp(0.14, 0.04, s);
       const alpha = 1 - Math.exp(-dt / tau);
       this.smoothAimX += (target.x - this.smoothAimX) * alpha;
       this.smoothAimY += (target.y - this.smoothAimY) * alpha;
 
-      const omega = lerp(3.5, 11, s);
+      const omega = lerp(3.2, 11, s);
       const omegaSq = omega * omega;
       const damp = 2 * omega;
-      const maxSpeed = lerp(420, 1350, s);
+      const maxSpeed = lerp(360, 1350, s);
 
       const substeps = Math.max(1, Math.ceil(dt * 120));
       const subDt = dt / substeps;
@@ -187,15 +257,14 @@ export class SpiderHero {
       this.maxSpeedSeen = aimSpd;
     }
 
-    // 2. Hanging Spider-Man follows horizontally and hangs above the target line
-    const heroOmega = lerp(3.4, 7.5, s);
+    // 2. Hanging Spider-Man glides smoothly along the left margin beside the active line
+    const heroOmega = lerp(2.8, 6.8, s);
     const heroOmegaSq = heroOmega * heroOmega;
     const heroDamp = 2 * heroOmega;
 
-    // Gentle idle bob
-    const idleBob = Math.sin(this.time * 2.1) * (this.lh * 0.14);
-    const wantHeroX = this.aimX;
-    const wantHeroY = preferredHangPageY + idleBob;
+    const idleBob = Math.sin(this.time * 2.0) * (this.lh * 0.14);
+    const wantHeroX = preferredHeroX;
+    const wantHeroY = preferredHeroY + idleBob;
 
     const hSub = Math.max(1, Math.ceil(dt * 120));
     const hDt = dt / hSub;
@@ -209,10 +278,10 @@ export class SpiderHero {
     }
 
     // Pendulum swing tilt from horizontal velocity
-    const targetSwing = clamp(-this.heroVx / 820, -0.34, 0.34);
+    const targetSwing = clamp(-this.heroVx / 700, -0.3, 0.3);
     this.swingAngle += (targetSwing - this.swingAngle) * (1 - Math.exp(-10 * dt));
 
-    // Top web anchor lags behind horizontal swing (0.28s)
+    // Top web anchor lags behind horizontal swing
     this.silkTopX += (this.heroX - this.silkTopX) * (1 - Math.exp(-dt / 0.28));
 
     // 3. Spider-Sense timer
@@ -238,7 +307,6 @@ export class SpiderHero {
   ): Vec2 {
     const cx = this.heroX - offsetX;
     const cy = this.heroY - offsetY;
-    // Rotate around the top web attach point (ATTACH_NX, ATTACH_NY)
     const dx = (localNx - ATTACH_NX) * this.spriteW;
     const dy = (localNy - ATTACH_NY) * this.spriteH;
     const cos = Math.cos(this.swingAngle);
@@ -263,26 +331,12 @@ export class SpiderHero {
 
     ctx.save();
 
-    // 1. Dynamic sketchy comic web thread + anchor web from top edge of viewport to his hands
+    // 1. Anchor 8-spoke comic web at the top + hanging silk thread down to Spider-Man
     if (attachScreenY > topY) {
+      drawComicWeb(ctx, topX, topY + 2, 34, 0.24, '#181614', 1.15);
+
       const midX = lerp(topX, attachScreenX, 0.45);
       const midY = lerp(topY, attachScreenY, 0.5);
-
-      // Anchor web fan at the top edge where his silk thread attaches
-      ctx.strokeStyle = 'rgba(28, 25, 22, 0.28)';
-      ctx.lineWidth = 1;
-      for (const spread of [-58, -32, 32, 58]) {
-        ctx.beginPath();
-        ctx.moveTo(topX + spread, topY);
-        ctx.quadraticCurveTo(topX + spread * 0.35, topY + 24, topX, topY + 34);
-        ctx.stroke();
-      }
-      for (const ringY of [12, 24]) {
-        ctx.beginPath();
-        ctx.moveTo(topX - ringY * 1.9, topY + ringY * 0.25);
-        ctx.quadraticCurveTo(topX, topY + ringY, topX + ringY * 1.9, topY + ringY * 0.25);
-        ctx.stroke();
-      }
 
       ctx.strokeStyle = 'rgba(22, 20, 18, 0.88)';
       ctx.lineWidth = 1.8;
@@ -292,8 +346,7 @@ export class SpiderHero {
       ctx.quadraticCurveTo(midX, midY, attachScreenX, attachScreenY + 2);
       ctx.stroke();
 
-      // Secondary wispy intertwined ink strand along the main web line
-      ctx.strokeStyle = 'rgba(28, 25, 22, 0.45)';
+      ctx.strokeStyle = 'rgba(28, 25, 22, 0.42)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       const segs = 12;
@@ -301,14 +354,14 @@ export class SpiderHero {
         const t = i / segs;
         const bx = (1 - t) * (1 - t) * topX + 2 * (1 - t) * t * midX + t * t * attachScreenX;
         const by = (1 - t) * (1 - t) * topY + 2 * (1 - t) * t * midY + t * t * attachScreenY;
-        const wave = Math.sin(t * Math.PI * 5 + this.time * 1.5) * 2.6 * Math.sin(t * Math.PI);
+        const wave = Math.sin(t * Math.PI * 5 + this.time * 1.5) * 2.4 * Math.sin(t * Math.PI);
         if (i === 0) ctx.moveTo(bx + wave, by);
         else ctx.lineTo(bx + wave, by);
       }
       ctx.stroke();
     }
 
-    // 2. Active shot web strands from Spider-Man's hands to target words
+    // 2. Active shot web strands + 8-spoke scalloped comic web at each hit word
     for (const shot of this.shots) {
       const tx = shot.tx - offsetX;
       const ty = shot.ty - offsetY;
@@ -322,55 +375,42 @@ export class SpiderHero {
       const curX = lerp(hand.x, tx, easedP);
       const curY = lerp(hand.y, ty, easedP);
 
-      // Slight arc on shot web strand
-      const ctrlX = lerp(hand.x, curX, 0.5) + (tx - hand.x) * 0.05;
-      const ctrlY = lerp(hand.y, curY, 0.5) - 12 * (1 - easedP);
+      const ctrlX = lerp(hand.x, curX, 0.5) + (tx - hand.x) * 0.04;
+      const ctrlY = lerp(hand.y, curY, 0.5) - 10 * (1 - easedP);
 
-      // White outer glow for comic web contrast over text
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.88 * fadeP})`;
-      ctx.lineWidth = shot.isSpecial ? 3.8 : 2.6;
+      // White halo for contrast over text
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.82 * fadeP})`;
+      ctx.lineWidth = shot.isSpecial ? 3.4 : 2.5;
       ctx.beginPath();
       ctx.moveTo(hand.x, hand.y);
       ctx.quadraticCurveTo(ctrlX, ctrlY, curX, curY);
       ctx.stroke();
 
-      // Crisp dark comic ink web strand
+      // Dark comic ink strand
       ctx.strokeStyle = shot.isSpecial
-        ? `rgba(111, 74, 48, ${0.92 * fadeP})`
-        : `rgba(28, 25, 22, ${0.76 * fadeP})`;
-      ctx.lineWidth = shot.isSpecial ? 1.8 : 1.25;
+        ? `rgba(111, 74, 48, ${0.88 * fadeP})`
+        : `rgba(24, 22, 20, ${0.72 * fadeP})`;
+      ctx.lineWidth = shot.isSpecial ? 1.65 : 1.15;
       ctx.beginPath();
       ctx.moveTo(hand.x, hand.y);
       ctx.quadraticCurveTo(ctrlX, ctrlY, curX, curY);
       ctx.stroke();
 
-      // Small web-splat impact burst + radiating silk ticks on word hit
-      if (travelP >= 0.8) {
-        const splatAlpha = fadeP * 0.78;
-        const r = (shot.isSpecial ? 7 : 4.5) * (1.2 - fadeP * 0.25);
-        ctx.fillStyle = `rgba(255, 255, 255, ${splatAlpha})`;
-        ctx.strokeStyle = `rgba(28, 25, 22, ${splatAlpha * 0.85})`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(tx, ty, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // 4 tiny web anchor spokes
-        for (let k = 0; k < 4; k++) {
-          const ang = (k * Math.PI) / 2 + 0.4;
-          ctx.beginPath();
-          ctx.moveTo(tx + Math.cos(ang) * r, ty + Math.sin(ang) * r);
-          ctx.lineTo(tx + Math.cos(ang) * (r + 5), ty + Math.sin(ang) * (r + 5));
-          ctx.stroke();
-        }
+      // 8-spoke scalloped comic spiderweb bloom on impact (matches uploaded reference)
+      if (travelP >= 0.72) {
+        const bloom = clamp((travelP - 0.72) / 0.28, 0, 1);
+        const maxR = shot.isSpecial ? 22 : 14.5;
+        const r = maxR * (0.35 + 0.65 * bloom);
+        const webColor = shot.isSpecial ? '#6f4a30' : '#181614';
+        drawComicWeb(ctx, tx, ty, r + 1.5, fadeP * 0.55, '#ffffff', 2.2);
+        drawComicWeb(ctx, tx, ty, r, fadeP * 0.85, webColor, shot.isSpecial ? 1.35 : 1.05);
       }
     }
 
     // 3. Spider-Sense golden pulse behind head when special marks hit
     if (this.senseTimer > 0) {
       const head = this.getSpritePoint(HEAD_NX, HEAD_NY, offsetX, offsetY);
-      const pulse = Math.sin((this.senseTimer / 0.85) * Math.PI);
+      const pulse = Math.sin((this.senseTimer / 0.9) * Math.PI);
       const rad = this.spriteW * 0.58 * (1 + 0.15 * pulse);
       const grad = ctx.createRadialGradient(head.x, head.y, rad * 0.2, head.x, head.y, rad);
       grad.addColorStop(0, `rgba(255, 225, 55, ${0.42 * pulse})`);
