@@ -27,15 +27,6 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
-  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
-  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
-}
-
 function renderSpidyIcon(size: number): Uint8Array {
   const rgba = new Uint8Array(size * size * 4);
   const s = size;
@@ -43,7 +34,7 @@ function renderSpidyIcon(size: number): Uint8Array {
 
   const setPixel = (x: number, y: number, r: number, g: number, b: number, a: number) => {
     const idx = (y * s + x) * 4;
-    const alpha = a / 255;
+    const alpha = Math.max(0, Math.min(1, a / 255));
     const inv = 1 - alpha;
     rgba[idx] = Math.round(rgba[idx] * inv + r * alpha);
     rgba[idx + 1] = Math.round(rgba[idx + 1] * inv + g * alpha);
@@ -51,74 +42,126 @@ function renderSpidyIcon(size: number): Uint8Array {
     rgba[idx + 3] = Math.min(255, Math.round(rgba[idx + 3] + a * (1 - rgba[idx + 3] / 255)));
   };
 
-  // Rounded oatmeal tile with brown border + minimalist spider silhouette
+  const cx = s * 0.5;
+  const cy = s * 0.51;
+  const headRx = s * 0.32;
+  const headRy = s * 0.35;
+  const noseX = cx;
+  const noseY = cy + s * 0.03;
+
+  // Helper for rotated eye SDF
+  const eyeDist = (px: number, py: number, ex: number, ey: number, angle: number, rx: number, ry: number) => {
+    const dx = px - ex;
+    const dy = py - ey;
+    const c = Math.cos(angle);
+    const sn = Math.sin(angle);
+    const lx = dx * c + dy * sn;
+    const ly = -dx * sn + dy * c;
+    // Slight teardrop pinch toward inner corner
+    const pinch = lx < 0 ? 1 - 0.18 * (-lx / rx) : 1;
+    return Math.hypot(lx / rx, ly / (ry * pinch));
+  };
+
+  const aa = Math.max(0.03, 1.2 / s);
+
   for (let y = 0; y < s; y++) {
     for (let x = 0; x < s; x++) {
       const px = x + 0.5;
       const py = y + 0.5;
 
-      // Signed distance to rounded rect [1, s-1]
+      // 1. Rounded badge background (#fcf9f2) with brown border (#6f4a30)
       const half = s * 0.5 - 0.5;
       const qx = Math.abs(px - s * 0.5) - (half - rad);
       const qy = Math.abs(py - s * 0.5) - (half - rad);
-      const sdf = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rad;
+      const tileSdf = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rad;
 
-      if (sdf <= 0.5) {
-        const tileAlpha = Math.max(0, Math.min(1, 0.5 - sdf)) * 255;
-        // Oatmeal bg #ebe3d3 with brown border #6f4a30
-        const borderWidth = Math.max(1.2, s * 0.08);
-        if (sdf > -borderWidth) {
+      if (tileSdf <= 0.5) {
+        const tileAlpha = Math.max(0, Math.min(1, 0.5 - tileSdf)) * 255;
+        const borderWidth = Math.max(1.2, s * 0.075);
+        if (tileSdf > -borderWidth) {
           setPixel(x, y, 111, 74, 48, tileAlpha);
         } else {
           setPixel(x, y, 252, 249, 242, tileAlpha);
         }
       }
 
-      // Silk thread from top to abdomen
-      const threadDist = distToSegment(px, py, s * 0.5, s * 0.08, s * 0.5, s * 0.42);
-      const threadStroke = Math.max(0.55, s * 0.025);
-      if (threadDist < threadStroke + 0.5) {
-        const a = Math.max(0, Math.min(1, threadStroke + 0.5 - threadDist)) * 160;
-        setPixel(x, y, 40, 36, 32, a);
-      }
+      // 2. Spider-Man head silhouette (tapers slightly toward chin)
+      const normY = (py - cy) / headRy;
+      const taper = normY > 0 ? 1 - 0.16 * normY : 1;
+      const headD = Math.hypot((px - cx) / (headRx * taper), normY);
 
-      // 8 legs (2 segments each)
-      const cx = s * 0.5;
-      const cy = s * 0.54;
-      const legs: Array<[number, number, number, number, number, number]> = [
-        [cx - s * 0.04, cy - s * 0.03, cx - s * 0.22, cy - s * 0.24, cx - s * 0.34, cy - s * 0.14],
-        [cx - s * 0.05, cy - s * 0.01, cx - s * 0.28, cy - s * 0.08, cx - s * 0.37, cy + s * 0.03],
-        [cx - s * 0.05, cy + s * 0.02, cx - s * 0.27, cy + s * 0.10, cx - s * 0.35, cy + s * 0.22],
-        [cx - s * 0.04, cy + s * 0.04, cx - s * 0.20, cy + s * 0.24, cx - s * 0.28, cy + s * 0.34],
-        [cx + s * 0.04, cy - s * 0.03, cx + s * 0.22, cy - s * 0.24, cx + s * 0.34, cy - s * 0.14],
-        [cx + s * 0.05, cy - s * 0.01, cx + s * 0.28, cy - s * 0.08, cx + s * 0.37, cy + s * 0.03],
-        [cx + s * 0.05, cy + s * 0.02, cx + s * 0.27, cy + s * 0.10, cx + s * 0.35, cy + s * 0.22],
-        [cx + s * 0.04, cy + s * 0.04, cx + s * 0.20, cy + s * 0.24, cx + s * 0.28, cy + s * 0.34],
-      ];
+      if (headD <= 1 + aa) {
+        const headAlpha = Math.max(0, Math.min(1, (1 + aa - headD) / aa)) * 255;
+        const outlineThresh = 1 - Math.max(0.09, 1.6 / s);
 
-      let minLeg = Infinity;
-      for (const [hx, hy, kx, ky, fx, fy] of legs) {
-        minLeg = Math.min(
-          minLeg,
-          distToSegment(px, py, hx, hy, kx, ky),
-          distToSegment(px, py, kx, ky, fx, fy),
-        );
-      }
-      const legStroke = Math.max(0.7, s * 0.028);
-      if (minLeg < legStroke + 0.5) {
-        const a = Math.max(0, Math.min(1, legStroke + 0.5 - minLeg)) * 235;
-        setPixel(x, y, 75, 72, 68, a);
-      }
+        if (headD > outlineThresh) {
+          // Bold comic black outline
+          setPixel(x, y, 20, 20, 24, headAlpha);
+        } else {
+          // Red suit base with subtle shading
+          const shade = clamp01((px - cx) / headRx * 0.25 + normY * 0.25 + 0.35);
+          let rr = Math.round(226 - shade * 32);
+          let rg = Math.round(36 - shade * 10);
+          let rb = Math.round(36 - shade * 10);
 
-      // Abdomen + Head
-      const abdDist = Math.hypot((px - cx) / (s * 0.09), (py - (cy - s * 0.13)) / (s * 0.13));
-      const headDist = Math.hypot((px - cx) / (s * 0.06), (py - (cy + s * 0.03)) / (s * 0.055));
-      const bodyDist = Math.min(abdDist, headDist);
-      if (bodyDist < 1.12) {
-        const a = Math.max(0, Math.min(1, (1.12 - bodyDist) * 5)) * 255;
-        setPixel(x, y, 22, 21, 20, a);
+          // Subtle web lines on mask
+          const dxN = px - noseX;
+          const dyN = py - noseY;
+          const rN = Math.hypot(dxN, dyN);
+          const angN = Math.atan2(dyN, dxN);
+
+          // 8 radial web spokes from nose bridge
+          const spokeStep = Math.PI / 4;
+          const nearestSpoke = Math.round(angN / spokeStep) * spokeStep;
+          const spokeDist = Math.abs(angN - nearestSpoke) * rN;
+
+          // Concentric web arcs
+          const arc1 = Math.abs(rN - s * 0.13);
+          const arc2 = Math.abs(rN - s * 0.23);
+          const webStroke = Math.max(0.55, s * 0.016);
+          const webDist = Math.min(spokeDist, arc1, arc2);
+
+          if (webDist < webStroke) {
+            const wBlend = Math.max(0, Math.min(1, (webStroke - webDist) / Math.max(0.5, webStroke))) * 0.72;
+            rr = Math.round(rr * (1 - wBlend) + 22 * wBlend);
+            rg = Math.round(rg * (1 - wBlend) + 20 * wBlend);
+            rb = Math.round(rb * (1 - wBlend) + 24 * wBlend);
+          }
+
+          setPixel(x, y, rr, rg, rb, headAlpha);
+        }
+
+        // 3. Left & Right comic eyes (thick black rim + crisp white inner eye)
+        const eyeXOff = s * 0.135;
+        const eyeYPos = cy + s * 0.015;
+        const outerRx = s * 0.125;
+        const outerRy = s * 0.088;
+        const innerRx = s * 0.082;
+        const innerRy = s * 0.052;
+
+        const dOuterL = eyeDist(px, py, cx - eyeXOff, eyeYPos, 0.42, outerRx, outerRy);
+        const dInnerL = eyeDist(px, py, cx - eyeXOff + s * 0.008, eyeYPos + s * 0.004, 0.42, innerRx, innerRy);
+
+        const dOuterR = eyeDist(px, py, cx + eyeXOff, eyeYPos, -0.42, outerRx, outerRy);
+        const dInnerR = eyeDist(px, py, cx + eyeXOff - s * 0.008, eyeYPos + s * 0.004, -0.42, innerRx, innerRy);
+
+        const dOuter = Math.min(dOuterL, dOuterR);
+        const dInner = Math.min(dInnerL, dInnerR);
+
+        if (dOuter <= 1 + aa * 2) {
+          const rimA = Math.max(0, Math.min(1, (1 + aa * 2 - dOuter) / (aa * 2))) * 255;
+          setPixel(x, y, 18, 18, 24, rimA);
+        }
+        if (dInner <= 1 + aa * 2) {
+          const whiteA = Math.max(0, Math.min(1, (1 + aa * 2 - dInner) / (aa * 2))) * 255;
+          setPixel(x, y, 255, 255, 255, whiteA);
+        }
       }
     }
+  }
+
+  function clamp01(v: number): number {
+    return v < 0 ? 0 : v > 1 ? 1 : v;
   }
 
   // Encode RGBA PNG
@@ -178,6 +221,9 @@ async function main(): Promise<void> {
     const png = renderSpidyIcon(size);
     await fs.writeFile(path.join(iconsSrc, `icon-${size}.png`), png);
     await fs.writeFile(path.join(iconsOut, `icon-${size}.png`), png);
+    if (size === 48) {
+      await fs.writeFile(path.join(root, 'public', 'favicon.png'), png);
+    }
   }
 
   await fs.copyFile(
